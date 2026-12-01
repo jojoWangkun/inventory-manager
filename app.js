@@ -205,7 +205,7 @@ function refreshUserChip() {
 }
 async function openNameEditor() {
   const cur = state.displayName || '';
-  const name = window.prompt('设置用户名（用于变更记录署名，同事可见）', cur);
+  const name = window.prompt('设置用户名（用于变更记录署名，全员可见）', cur);
   if (name === null) return;
   const val = name.trim();
   if (!val) { window.alert('用户名不能为空'); return; }
@@ -663,29 +663,20 @@ function openZoom(url, name) {
 }
 function closeZoom() { $('zoomBox').classList.add('hidden'); $('zoomImg').src = ''; state.zoomUrl = ''; }
 async function loadImageUrls(items) {
+  // 逐个用单个签名接口：它会给 path 自动加 runtime/ 前缀（与上传路径一致）。
+  // 批量 createSignedUrls 不加该前缀，会生成指向错误位置的 URL → 图片静默加载失败。
   const paths = items.filter((i) => i.imagePath).map((i) => i.imagePath);
-  if (!paths.length) { state.imageUrls = {}; return; }
-  try {
-    const r = await cloud.storage.createSignedUrls(paths, 600);
-    if (r.error || !Array.isArray(r.data)) {
-      // 批量失败时逐个回退，避免一张失败导致全部不显示
-      const map = {};
-      for (const p of paths) {
-        try { const s = await cloud.storage.createSignedUrl(p, 3600); if (s && s.data && s.data.signedUrl) map[p] = s.data.signedUrl; } catch (e) { /* ignore */ }
-      }
-      state.imageUrls = map;
-      return;
-    }
-    const map = {};
-    r.data.forEach((x, idx) => {
-      const url = x && (x.signedUrl || x.signedURL);
-      if (!url) return;
-      const key = paths[idx]; // 按入参顺序一一对应，最可靠
-      if (key) map[key] = url;
-      if (x && x.path) map[x.path] = url; // 兼容返回路径作为别名
-    });
-    state.imageUrls = map;
-  } catch (e) { state.imageUrls = {}; }
+  const map = {};
+  state.imageUrls = map;
+  if (!paths.length) return;
+  for (const p of paths) {
+    try {
+      const r = await cloud.storage.createSignedUrl(p, 3600);
+      const url = r && r.data && (r.data.signedUrl || r.data.signedURL);
+      if (url) map[p] = url;
+      else console.warn('图片签名返回空 URL', p, r && r.error);
+    } catch (e) { console.warn('图片签名失败', p, e && e.message); }
+  }
 }
 
 // ========== 对话 ==========
