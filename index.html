@@ -994,6 +994,36 @@ function renderChanges() {
 
 // ========== 图片 ==========
 function currentUid() { const s = state.session && (state.session.session || state.session); const u = s && (s.user || s); return (u && u.id) || 'unknown'; }
+// 用原生 fetch 上传，绕开 SDK 强制带的 x-upsert 头（平台 CORS 白名单未放行该头，会导致 Failed to fetch）
+async function uploadImageRaw(path, file) {
+  state.uploadError = '';
+  try {
+    const token = await cloud.auth.getAccessToken();
+    if (!token) { state.uploadError = '登录已过期，请重新登录'; return false; }
+    const form = new FormData();
+    form.append('cacheControl', '3600');
+    form.append('', file, file.name);
+    const url = PUBLIC_CONFIG.endpoint + '/.cloud/storage/object/runtime/' + String(path).replace(/^\/+/, '');
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + token,
+        'x-wb-webapp-access-key': PUBLIC_CONFIG.publishableKey,
+      },
+      body: form,
+    });
+    if (!res.ok) {
+      let detail = '';
+      try { const j = await res.json(); detail = (j && (j.message || j.msg || j.error_description)) || ''; } catch (e) { /* ignore */ }
+      state.uploadError = 'HTTP ' + res.status + (detail ? ' · ' + detail : '');
+      return false;
+    }
+    return true;
+  } catch (e) {
+    state.uploadError = (e && e.message) || '网络错误';
+    return false;
+  }
+}
 function pickImage() { const el = $('fImageFile'); if (el) { el.value = ''; el.click(); } }
 async function onImagePicked(e) {
   const file = e.target.files && e.target.files[0];
@@ -1004,8 +1034,8 @@ async function onImagePicked(e) {
   try {
     const ext = (file.name.split('.').pop() || 'jpg').replace(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'jpg';
     const path = cloud.storage.sharedPath(currentUid(), `inventory-images/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`);
-    const up = await cloud.storage.upload(path, file, { contentType: file.type, upsert: false });
-    if (up.error) { msg('itemFormMsg', '图片上传失败：' + up.error.message); return; }
+    const ok = await uploadImageRaw(path, file);
+    if (!ok) { msg('itemFormMsg', '图片上传失败：' + (state.uploadError || '网络错误')); return; }
     state.pendingImagePath = path; state.imageRemoved = false;
     const signed = await cloud.storage.createSignedUrl(path, 600);
     state.pendingImageUrl = signed && signed.data && signed.data.signedUrl ? signed.data.signedUrl : URL.createObjectURL(file);
