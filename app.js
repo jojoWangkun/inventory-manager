@@ -13,7 +13,9 @@ const cloud = WorkBuddyCloud.createWorkBuddyCloud({
 const $ = (id) => document.getElementById(id);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_CONTEXT_ITEMS = 200;
-const WARN_DAYS = 30;
+const WARN_DAYS = 30;        // 有效期预警：30 天内到期
+const VERIFY_WARN_DAYS = 60; // 校验预警：距离校验日期 2 个月内（设备每年校准一次）
+const IMG_MAX_BYTES = 5 * 1024 * 1024; // 单张图片上限 5MB
 
 const state = {
   session: null, user: null,
@@ -21,6 +23,8 @@ const state = {
   view: 'inventory', activeCat: null,
   keyword: '', statusFilter: 'all', sortBy: 'updated',
   editingId: null, editingCatId: null,
+  pendingImagePath: '', pendingImageUrl: '', imageRemoved: false,
+  imageUrls: {},
   pendingOtp: null, countdownTimer: null,
   models: [], modelId: '',
   controller: null,
@@ -41,13 +45,14 @@ function fromRow(row) {
     id: row.id, name: row.name || '', category: row.category || '未分类',
     quantity: num(row.quantity), threshold: num(row.threshold), unit: row.unit || '',
     spec: row.spec || '', supplier: row.supplier || '', location: row.location || '', note: row.note || '',
+    imagePath: row.image_path || '',
     verifyDate: row.verify_date ? fmtDate(row.verify_date) : '',
     expiryDate: row.expiry_date ? fmtDate(row.expiry_date) : '',
     expDays, verDays,
     isLow: num(row.quantity) <= num(row.threshold),
     isExpiring: expDays !== null && expDays <= WARN_DAYS,
     isExpired: expDays !== null && expDays < 0,
-    isVerifyDue: verDays !== null && verDays <= WARN_DAYS,
+    isVerifyDue: verDays !== null && verDays <= VERIFY_WARN_DAYS,
     updatedBy: row.updated_by || '', updatedAt: row.updated_at || '',
   };
 }
@@ -195,6 +200,7 @@ async function loadItems() {
     const { data, error } = await cloud.database.from('inventory_items').select('*').order('updated_at', { ascending: false });
     if (error) { console.warn('loadItems', error.message); return; }
     state.items = (data || []).map(fromRow);
+    await loadImageUrls(state.items);
     renderAll();
   } catch (e) { console.warn(e); }
 }
@@ -298,8 +304,10 @@ function itemGrid(list) {
     meta.push(['有效期至', i.expiryDate || '未设置', i.isExpired ? 'danger' : i.isExpiring ? 'warn' : '']);
     if (i.supplier) meta.push(['供应商', i.supplier]);
     meta.push(['最近更新', fmtTime(i.updatedAt)]);
+    const thumb = i.imagePath && state.imageUrls[i.imagePath]
+      ? `<div class="item-thumb"><img src="${esc(state.imageUrls[i.imagePath])}" alt="${esc(i.name)}"></div>` : '';
     return `<div class="item ${border}" data-id="${i.id}">
-      <div class="item-head"><span class="item-name">${esc(i.name)}</span><span class="item-qty ${i.isLow ? 'low' : ''}">${i.quantity}<small style="font-size:12px;font-weight:400"> ${esc(i.unit)}</small></span></div>
+      <div class="item-head">${thumb}<span class="item-name">${esc(i.name)}</span><span class="item-qty ${i.isLow ? 'low' : ''}">${i.quantity}<small style="font-size:12px;font-weight:400"> ${esc(i.unit)}</small></span></div>
       <div class="tags">${tags.join('')}</div>
       <div class="item-meta">${meta.map(([k, v, c]) => `<span class="meta-k">${k}</span><span class="meta-v ${c || ''}">${esc(v)}</span>`).join('')}</div>
       ${i.note ? `<div class="item-note">${esc(i.note)}</div>` : ''}
@@ -371,6 +379,8 @@ async function saveCat() {
     if (state.editingCatId) result = await cloud.database.from('categories').update(payload).eq('id', state.editingCatId).select();
     else result = await cloud.database.from('categories').insert({ ...payload, sort_order: state.cats.length + 1 }).select();
     if (result.error) { msg('catFormMsg', result.error.message || '保存失败'); btn.disabled = false; return; }
+    const savedCat = Array.isArray(result.data) ? result.data[0] : null;
+    await logChange(null, name, 'category', `${state.editingCatId ? '编辑分区' : '新增分区'}：${savedCat ? (savedCat.note || '无备注') : ''}${savedCat && savedCat.owner ? '，负责人 ' + savedCat.owner : ''}`);
     $('catModal').classList.add('hidden'); state.editingCatId = null;
     await loadCats();
   } catch (e) { msg('catFormMsg', '保存失败'); btn.disabled = false; }
@@ -404,6 +414,10 @@ function openItemModal(item) {
   $('fVerify').value = item ? item.verifyDate : '';
   $('fExpiry').value = item ? item.expiryDate : '';
   $('fNote').value = item ? item.note : '';
+  state.pendingImagePath = item ? item.imagePath : '';
+  state.pendingImageUrl = item && item.imagePath ? (state.imageUrls[item.imagePath] || '') : '';
+  state.imageRemoved = false;
+  renderImagePreview();
   $('deleteItemBtn').classList.toggle('hidden', !item);
   msg('itemFormMsg', '');
   $('itemModal').classList.remove('hidden');
@@ -417,14 +431,24 @@ async function saveItem() {
     supplier: ($('fSupplier').value || '').trim(), location: ($('fLocation').value || '').trim(),
     verify_date: $('fVerify').value || null, expiry_date: $('fExpiry').value || null,
     note: ($('fNote').value || '').trim(), updated_by: state.user.name || state.user.email || '',
+    image_path: state.imageRemoved ? '' : state.pendingImagePath,
   };
   const btn = $('saveItemBtn'); btn.disabled = true; btn.textContent = '保存中...';
   try {
+    let oldRow = null;
+    if (state.editingId) {
+      const old = await cloud.database.from('inventory_items').select('*').eq('id', state.editingId).maybeSingle();
+      oldRow = old && old.data;
+    }
     let result;
     if (state.editingId) result = await cloud.database.from('inventory_items').update(row).eq('id', state.editingId).select();
     else result = await cloud.database.from('inventory_items').insert(row).select();
     if (result.error) { msg('itemFormMsg', result.error.message || '保存失败'); btn.disabled = false; btn.textContent = '保存'; return; }
     const saved = Array.isArray(result.data) ? result.data[0] : null;
+    if (saved) {
+      const action = state.editingId ? 'update' : 'create';
+      await logChange(saved.id, saved.name, action, state.editingId ? diffSummary(oldRow, saved) : `新增物料，初始数量 ${saved.quantity}${saved.unit || ''}`);
+    }
     $('itemModal').classList.add('hidden'); state.editingId = null;
     await loadItems();
     if (saved) await logAlert(saved);
@@ -435,8 +459,10 @@ async function deleteItem() {
   if (!state.editingId) return;
   if (!window.confirm('删除后无法恢复，确定删除这条物料吗？')) return;
   try {
+    const item = state.items.find((i) => String(i.id) === String(state.editingId));
     const r = await cloud.database.from('inventory_items').delete().eq('id', state.editingId).select();
     if (r.error) { window.alert('删除失败：' + r.error.message); return; }
+    await logChange(state.editingId, item ? item.name : '（未知物料）', 'delete', `删除物料，原数量 ${item ? item.quantity + item.unit : '—'}`);
     $('itemModal').classList.add('hidden'); state.editingId = null;
     await loadItems();
   } catch (e) { window.alert('删除失败'); }
@@ -446,10 +472,93 @@ async function logAlert(row) {
   const logs = [];
   if (i.isLow) logs.push({ item_id: i.id, item_name: i.name, quantity: i.quantity, threshold: i.threshold, alert_type: 'low_stock', channel: 'system' });
   if (i.isExpired || i.isExpiring) logs.push({ item_id: i.id, item_name: i.name, quantity: i.expDays, threshold: WARN_DAYS, alert_type: 'expiry', channel: 'system' });
-  if (i.isVerifyDue && !i.isExpired) logs.push({ item_id: i.id, item_name: i.name, quantity: i.verDays, threshold: WARN_DAYS, alert_type: 'verify', channel: 'system' });
+  if (i.isVerifyDue && !i.isExpired) logs.push({ item_id: i.id, item_name: i.name, quantity: i.verDays, threshold: VERIFY_WARN_DAYS, alert_type: 'verify', channel: 'system' });
   for (const log of logs) {
     try { await cloud.database.from('alert_logs').insert(log); } catch (e) { /* ignore */ }
   }
+}
+
+// ========== 变更记录 ==========
+const FIELD_LABELS = {
+  name: '名称', category: '分区', spec: '规格', quantity: '数量', threshold: '阈值', unit: '单位',
+  supplier: '供应商', location: '位置', verify_date: '校验日期', expiry_date: '有效期', note: '备注', image_path: '图片',
+};
+function actorName() { return state.user && (state.user.email || state.user.name) || '未知用户'; }
+function diffSummary(oldRow, newRow) {
+  const parts = [];
+  const keys = Object.keys(FIELD_LABELS);
+  keys.forEach((k) => {
+    const a = oldRow && oldRow[k] != null ? String(oldRow[k]) : '';
+    const b = newRow && newRow[k] != null ? String(newRow[k]) : '';
+    if (a !== b) parts.push(`${FIELD_LABELS[k]}：${a || '空'} → ${b || '空'}`);
+  });
+  return parts.join('；') || '信息更新';
+}
+async function logChange(itemId, itemName, action, summary) {
+  const rec = { item_id: itemId, item_name: itemName, action, actor: actorName(), summary: String(summary || '').slice(0, 800) };
+  try { await cloud.database.from('change_logs').insert(rec); } catch (e) { console.warn('logChange', e && e.message); }
+}
+async function loadChanges() {
+  try {
+    const { data, error } = await cloud.database.from('change_logs').select('*').order('created_at', { ascending: false }).limit(200);
+    if (error) { console.warn('loadChanges', error.message); return; }
+    state.changes = data || [];
+    renderChanges();
+  } catch (e) { console.warn(e); }
+}
+function renderChanges() {
+  const box = $('changeList'); if (!box) return;
+  const actionMeta = { create: ['新增', 'create'], update: ['修改', 'update'], delete: ['删除', 'delete'], category: ['分区', 'category'] };
+  box.innerHTML = (state.changes || []).length ? state.changes.map((c) => {
+    const [label, kind] = actionMeta[c.action] || [c.action, 'update'];
+    return `<div class="change-row">
+      <div class="change-badge ${kind}">${esc(label)}</div>
+      <div class="change-main"><div class="change-name">${esc(c.item_name)}</div><div class="change-summary">${esc(c.summary) || '—'}</div></div>
+      <div class="change-meta"><div>${esc(c.actor)}</div><div class="change-time">${fmtTime(c.created_at)}</div></div>
+    </div>`;
+  }).join('') : '<div class="empty"><div class="empty-icon">📝</div><div>暂无变更记录</div></div>';
+}
+
+// ========== 图片 ==========
+function currentUid() { const s = state.session && (state.session.session || state.session); const u = s && (s.user || s); return (u && u.id) || 'unknown'; }
+function pickImage() { const el = $('fImageFile'); if (el) { el.value = ''; el.click(); } }
+async function onImagePicked(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  if (!file.type || !file.type.startsWith('image/')) { msg('itemFormMsg', '请选择图片文件'); return; }
+  if (file.size > IMG_MAX_BYTES) { msg('itemFormMsg', '图片不能超过 5MB'); return; }
+  msg('itemFormMsg', '上传中...');
+  try {
+    const ext = (file.name.split('.').pop() || 'jpg').replace(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'jpg';
+    const path = cloud.storage.sharedPath(currentUid(), `inventory-images/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`);
+    const up = await cloud.storage.upload(path, file, { contentType: file.type, upsert: false });
+    if (up.error) { msg('itemFormMsg', '图片上传失败：' + up.error.message); return; }
+    state.pendingImagePath = path; state.imageRemoved = false;
+    const signed = await cloud.storage.createSignedUrl(path, 600);
+    state.pendingImageUrl = signed && signed.data && signed.data.signedUrl ? signed.data.signedUrl : URL.createObjectURL(file);
+    renderImagePreview();
+    msg('itemFormMsg', '图片已上传，保存物料后生效', true);
+  } catch (err) { msg('itemFormMsg', '图片上传失败：' + (err && err.message || '未知错误')); }
+}
+function removePickedImage() { state.pendingImagePath = ''; state.pendingImageUrl = ''; state.imageRemoved = true; renderImagePreview(); }
+function renderImagePreview() {
+  const box = $('imagePreview'); if (!box) return;
+  const url = state.pendingImageUrl;
+  box.innerHTML = url
+    ? `<div class="img-preview"><img src="${esc(url)}" alt="预览"><button type="button" id="removeImageBtn" class="btn btn-ghost img-remove">移除</button></div>`
+    : '<div class="img-empty">未上传图片</div>';
+  const rm = $('removeImageBtn'); if (rm) rm.addEventListener('click', removePickedImage);
+}
+async function loadImageUrls(items) {
+  const paths = items.filter((i) => i.imagePath).map((i) => i.imagePath);
+  if (!paths.length) { state.imageUrls = {}; return; }
+  try {
+    const r = await cloud.storage.createSignedUrls(paths, 600);
+    if (r.error || !Array.isArray(r.data)) return;
+    const map = {};
+    r.data.forEach((x) => { if (x && x.path) map[x.path] = x.signedUrl; });
+    state.imageUrls = map;
+  } catch (e) { /* ignore */ }
 }
 
 // ========== 对话 ==========
@@ -531,8 +640,9 @@ async function sendChat() {
 function switchView(view) {
   state.view = view;
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-  ['inventory', 'alerts', 'chat', 'categories'].forEach((v) => $('view' + v.charAt(0).toUpperCase() + v.slice(1)).classList.toggle('hidden', v !== view));
+  ['inventory', 'alerts', 'chat', 'categories', 'changes'].forEach((v) => { const el = $('view' + v.charAt(0).toUpperCase() + v.slice(1)); if (el) el.classList.toggle('hidden', v !== view); });
   if (view === 'alerts') renderAlerts();
+  if (view === 'changes') loadChanges();
 }
 
 // ========== 事件 ==========
@@ -563,6 +673,8 @@ function bindEvents() {
   });
   $('saveItemBtn').addEventListener('click', saveItem);
   $('deleteItemBtn').addEventListener('click', deleteItem);
+  const fImg = $('fImageFile'); if (fImg) fImg.addEventListener('change', onImagePicked);
+  const pickBtn = $('pickImageBtn'); if (pickBtn) pickBtn.addEventListener('click', pickImage);
   document.querySelectorAll('[data-close="item"]').forEach((el) => el.addEventListener('click', () => { $('itemModal').classList.add('hidden'); state.editingId = null; }));
 
   $('addCatBtn').addEventListener('click', () => {
