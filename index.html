@@ -2,269 +2,390 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>库存管理系统</title>
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
-:root {
-  --primary: #2f6fed;
-  --primary-dark: #1d54c4;
-  --danger: #d93025;
-  --warn: #e8710a;
-  --text: #1f2329;
-  --text-sub: #646a73;
-  --border: #e4e6eb;
-  --bg: #f5f7fa;
-  --card: #ffffff;
+/* ========== 基础 ========== */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f4f6f9;--card:#fff;--text:#1d2129;--sub:#6b7280;--muted:#9ca3af;
+  --line:#e5e8ee;--brand:#2563eb;--brand-dark:#1d4ed8;--brand-soft:#eff6ff;
+  --red:#dc2626;--red-soft:#fef2f2;--amber:#d97706;--amber-soft:#fffbeb;
+  --green:#059669;--green-soft:#ecfdf5;--purple:#7c3aed;--purple-soft:#f5f3ff;
+  --shadow:0 1px 3px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+  --radius:12px;
 }
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  color: var(--text);
-  background: var(--bg);
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.hidden{display:none!important}
+.app{min-height:100vh}
+button{font-family:inherit;cursor:pointer}
+input,select,textarea{font-family:inherit;font-size:14px}
+
+/* ========== 登录 ========== */
+.auth-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(135deg,#f0f5ff 0%,#faf5ff 50%,#f0fdfa 100%)}
+.auth-card{width:100%;max-width:420px;background:#fff;border-radius:18px;padding:36px 32px;box-shadow:0 12px 40px rgba(0,0,0,.08)}
+.auth-logo{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,var(--brand),var(--purple));color:#fff;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;letter-spacing:1px;margin-bottom:18px}
+.auth-title{font-size:22px;font-weight:650}
+.auth-sub{color:var(--sub);font-size:13px;margin:6px 0 26px}
+.auth-tabs{display:flex;gap:6px;background:var(--bg);padding:4px;border-radius:10px;margin-bottom:20px}
+.auth-tab{flex:1;height:36px;border:none;background:transparent;border-radius:7px;font-size:14px;color:var(--sub)}
+.auth-tab.active{background:#fff;color:var(--brand);font-weight:600;box-shadow:var(--shadow)}
+.field{margin-bottom:16px}
+.field label{display:block;font-size:13px;color:var(--sub);margin-bottom:6px;font-weight:500}
+.input{width:100%;height:42px;border:1px solid var(--line);border-radius:9px;padding:0 12px;background:#fff;color:var(--text);outline:none;transition:border-color .15s}
+.input:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.code-row{display:flex;gap:8px}.code-row .input{flex:1;min-width:0}
+.btn{height:42px;border-radius:9px;border:1px solid transparent;padding:0 18px;font-size:14px;font-weight:500;transition:all .15s;white-space:nowrap}
+.btn-primary{background:var(--brand);color:#fff}.btn-primary:hover{background:var(--brand-dark)}
+.btn-primary:disabled{opacity:.55;cursor:not-allowed}
+.btn-outline{background:#fff;border-color:var(--brand);color:var(--brand)}
+.btn-outline:disabled{opacity:.55;cursor:not-allowed}
+.btn-ghost{background:transparent;color:var(--sub);height:34px;padding:0 10px}
+.btn-danger{background:#fff;border-color:var(--red);color:var(--red)}
+.btn-lg{width:100%;height:44px;margin-top:6px}
+.link{color:var(--brand);font-size:13px;cursor:pointer;background:none;border:none;padding:0}
+.msg{min-height:20px;font-size:13px;margin-top:10px}
+.msg.ok{color:var(--green)}.msg.err{color:var(--red)}
+.auth-foot{text-align:center;color:var(--muted);font-size:12px;margin-top:18px}
+
+/* ========== 布局 ========== */
+.topbar{height:60px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 24px;position:sticky;top:0;z-index:20}
+.brand{display:flex;align-items:center;gap:10px}
+.brand-mark{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,var(--brand),var(--purple));color:#fff;font-size:13px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.brand-name{font-size:17px;font-weight:650}
+.top-right{display:flex;align-items:center;gap:14px}
+.bell{position:relative;width:36px;height:36px;border:1px solid var(--line);background:#fff;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:16px}
+.bell-dot{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;background:var(--red);color:#fff;border-radius:9px;font-size:11px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.user-chip{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub)}
+.avatar{width:28px;height:28px;border-radius:50%;background:var(--brand-soft);color:var(--brand);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px}
+
+.layout{display:flex;max-width:1400px;margin:0 auto;min-height:calc(100vh - 60px)}
+.sidebar{width:210px;flex-shrink:0;padding:20px 12px;border-right:1px solid var(--line);background:#fff}
+.side-title{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;padding:0 10px;margin:0 0 8px;font-weight:600}
+.nav-item{display:flex;align-items:center;gap:10px;width:100%;height:40px;padding:0 12px;border:none;background:transparent;border-radius:8px;text-align:left;color:var(--sub);font-size:14px;margin-bottom:2px}
+.nav-item:hover{background:var(--bg)}
+.nav-item.active{background:var(--brand-soft);color:var(--brand);font-weight:600}
+.nav-icon{width:18px;text-align:center;font-size:15px}
+.nav-count{margin-left:auto;font-size:11px;background:var(--bg);color:var(--sub);border-radius:9px;padding:1px 7px}
+.nav-item.active .nav-count{background:#fff;color:var(--brand)}
+.side-divider{height:1px;background:var(--line);margin:18px 10px}
+.cat-item{display:flex;align-items:center;gap:9px;width:100%;padding:9px 12px;border:none;background:transparent;border-radius:8px;text-align:left;color:var(--sub);font-size:13px;margin-bottom:2px}
+.cat-item:hover{background:var(--bg)}
+.cat-item.active{background:var(--purple-soft);color:var(--purple);font-weight:600}
+.cat-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+
+.main{flex:1;min-width:0;padding:24px 28px 60px}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px;gap:16px;flex-wrap:wrap}
+.page-title{font-size:21px;font-weight:650}
+.page-desc{color:var(--sub);font-size:13px;margin-top:4px}
+
+/* ========== 统计卡 ========== */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:20px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.stat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--brand)}
+.stat.red::before{background:var(--red)}
+..stat.amber::before{background:var(--amber)}
+..stat.purple::before{background:var(--purple)}
+.stat-top{display:flex;align-items:center;justify-content:space-between}
+.stat-label{font-size:12px;color:var(--sub)}
+.stat-icon{font-size:18px;opacity:.8}
+.stat-num{font-size:28px;font-weight:650;line-height:1.2;margin-top:8px}
+.stat.blue .stat-num{color:var(--brand)}.stat.red .stat-num{color:var(--red)}
+.stat.amber .stat-num{color:var(--amber)}.stat.purple .stat-num{color:var(--purple)}
+.stat-hint{font-size:11px;color:var(--muted);margin-top:2px}
+
+/* ========== 工具条 ========== */
+.toolbar{display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.search{flex:1;min-width:200px;position:relative}
+.search .input{padding-left:36px}
+.search-icon{position:absolute;left:12px;top:11px;color:var(--muted);font-size:15px}
+.select{height:42px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:#fff;color:var(--text);min-width:120px}
+.chip{height:34px;padding:0 13px;border:1px solid var(--line);background:#fff;border-radius:17px;font-size:13px;color:var(--sub);display:inline-flex;align-items:center;gap:6px}
+.chip.active{background:var(--brand-soft);border-color:var(--brand);color:var(--brand);font-weight:500}
+.chip.warn.active{background:var(--red-soft);border-color:var(--red);color:var(--red)}
+
+/* ========== 物料卡片网格 ========== */
+.cat-section{margin-bottom:28px}
+.cat-head{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.cat-head h2{font-size:16px;font-weight:600}
+.cat-head .badge{background:var(--bg);color:var(--sub);font-size:12px;border-radius:10px;padding:2px 9px;font-weight:400}
+.cat-note{font-size:12px;color:var(--muted);margin-left:auto;text-align:right;max-width:50%}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.item{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);cursor:pointer;transition:all .15s;position:relative;overflow:hidden}
+.item:hover{border-color:var(--brand);box-shadow:0 4px 14px rgba(37,99,235,.1);transform:translateY(-1px)}
+.item.alert-low{border-left:3px solid var(--red)}
+.item.alert-exp{border-left:3px solid var(--amber)}
+.item.alert-verify{border-left:3px solid var(--purple)}
+.item-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:8px}
+.item-name{font-size:15px;font-weight:600;line-height:1.35;flex:1}
+.item-qty{font-size:19px;font-weight:650;white-space:nowrap;color:var(--brand)}
+.item-qty.low{color:var(--red)}
+.item-spec{font-size:12px;color:var(--sub);margin-bottom:10px}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:11px}
+.tag{font-size:11px;padding:2px 8px;border-radius:5px;background:var(--bg);color:var(--sub)}
+.tag.red{background:var(--red-soft);color:var(--red)}
+.tag.amber{background:var(--amber-soft);color:var(--amber)}
+.tag.green{background:var(--green-soft);color:var(--green)}
+.tag.purple{background:var(--purple-soft);color:var(--purple)}
+.tag.blue{background:var(--brand-soft);color:var(--brand)}
+.item-meta{border-top:1px solid var(--line);padding-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:12px}
+.meta-k{color:var(--muted)}
+.meta-v{color:var(--text);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta-v.danger{color:var(--red);font-weight:500}
+.meta-v.warn{color:var(--amber);font-weight:500}
+.item-note{font-size:12px;color:var(--sub);background:var(--bg);border-radius:6px;padding:7px 9px;margin-top:10px;line-height:1.5}
+.empty{text-align:center;padding:60px 20px;color:var(--muted)}
+.empty-icon{font-size:40px;margin-bottom:12px;opacity:.4}
+
+/* ========== 弹窗 ========== */
+.modal{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:20px}
+.mask{position:absolute;inset:0;background:rgba(15,23,42,.45)}
+.modal-card{position:relative;width:100%;max-width:560px;max-height:90vh;background:#fff;border-radius:16px;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.2)}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--line)}
+.modal-title{font-size:17px;font-weight:600}
+.x{background:none;border:none;font-size:24px;color:var(--muted);line-height:1}
+.modal-body{padding:20px 22px;overflow-y:auto;flex:1}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.form-grid .full{grid-column:1/-1}
+.form-grid .field{margin-bottom:14px}
+textarea.input{height:auto;min-height:64px;padding:9px 12px;resize:vertical}
+.modal-foot{display:flex;gap:10px;justify-content:flex-end;padding:16px 22px;border-top:1px solid var(--line)}
+.modal-foot .btn-danger{margin-right:auto}
+
+/* ========== 告警中心 ========== */
+.alert-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:20px}
+.alert-box{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
+.alert-box h3{font-size:13px;color:var(--sub);font-weight:500;margin-bottom:8px}
+.alert-box .n{font-size:26px;font-weight:650}
+.alert-box.low .n{color:var(--red)}.alert-box.exp .n{color:var(--amber)}.alert-box.ver .n{color:var(--purple)}
+.alert-list{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.alert-row{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.alert-row:last-child{border-bottom:none}
+.alert-icon{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.alert-icon.low{background:var(--red-soft);color:var(--red)}
+.alert-icon.exp{background:var(--amber-soft);color:var(--amber)}
+.alert-icon.ver{background:var(--purple-soft);color:var(--purple)}
+.alert-main{flex:1;min-width:0}
+.alert-name{font-weight:600;font-size:14px}
+.alert-desc{font-size:12px;color:var(--sub);margin-top:2px}
+.alert-time{font-size:12px;color:var(--muted);white-space:nowrap}
+
+/* ========== 对话 ========== */
+.chat-page{max-width:860px;margin:0 auto;display:flex;flex-direction:column;height:calc(100vh - 60px - 48px)}
+.chat-bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.chat-box{flex:1;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:18px;overflow-y:auto;box-shadow:var(--shadow);min-height:300px}
+.chat-hint{text-align:center;padding:30px 10px;color:var(--sub)}
+.chat-hint h3{font-size:15px;color:var(--text);margin-bottom:14px}
+.hints{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.hint{padding:8px 14px;background:var(--bg);border:1px solid var(--line);border-radius:18px;font-size:13px;color:var(--brand)}
+.msg{display:flex;margin-bottom:16px;gap:10px}
+.msg.user{justify-content:flex-end}
+.msg-avatar{width:30px;height:30px;border-radius:8px;background:var(--brand-soft);color:var(--brand);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex-shrink:0}
+.msg-bubble{max-width:78%;padding:10px 14px;border-radius:10px;background:var(--bg);white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.65}
+.msg.user .msg-bubble{background:var(--brand);color:#fff;border-bottom-right-radius:3px}
+.msg.assistant .msg-bubble{border-bottom-left-radius:3px}
+.chat-input{display:flex;gap:10px;margin-top:12px}
+.chat-input .input{flex:1;height:46px}
+.chat-input .btn{height:46px}
+.model-sel{height:34px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--sub);font-size:12px;padding:0 8px}
+
+/* ========== 分区管理 ========== */
+.cat-table{background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.cat-row{display:flex;align-items:center;gap:16px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.cat-row:last-child{border:none}
+.cat-row-name{font-weight:600;min-width:100px}
+.cat-row-note{flex:1;color:var(--sub);font-size:13px}
+.cat-row-owner{color:var(--sub);font-size:13px;min-width:90px}
+
+@media(max-width:900px){
+  .sidebar{width:64px;padding:14px 6px}
+  .side-title,.nav-item span:not(.nav-icon),.cat-item span:not(.cat-dot),.nav-count{display:none}
+  .nav-item,.cat-item{justify-content:center;padding:0}
+  .main{padding:18px 14px 40px}
+  .cat-note{display:none}
+  .form-grid{grid-template-columns:1fr}
 }
-.hidden { display: none !important; }
-.app { min-height: 100vh; }
-
-/* 登录 */
-.login-view { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
-.login-card { width: 100%; max-width: 400px; background: var(--card); border-radius: 16px; padding: 36px 28px; box-shadow: 0 8px 30px rgba(0,0,0,.06); }
-.login-logo { width: 56px; height: 56px; border-radius: 14px; background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 600; margin: 0 auto 18px; }
-.login-title { text-align: center; font-size: 22px; font-weight: 600; }
-.login-subtitle { text-align: center; color: var(--text-sub); font-size: 13px; margin: 6px 0 28px; }
-.login-form .field-label { display: block; margin: 14px 0 6px; }
-.code-row { display: flex; gap: 8px; }
-.code-row .input { flex: 1; }
-.code-row .btn { white-space: nowrap; }
-.login-form > .btn-primary { width: 100%; margin-top: 20px; }
-.login-tip { color: #1a7f37; font-size: 13px; margin-top: 12px; min-height: 18px; }
-.login-note { text-align: center; color: var(--text-sub); font-size: 12px; margin-top: 18px; }
-
-/* 通用表单 */
-.field-label { font-size: 13px; color: var(--text-sub); }
-.required { color: var(--danger); }
-.input { width: 100%; height: 40px; border: 1px solid var(--border); border-radius: 8px; padding: 0 12px; font-size: 14px; background: #fff; color: var(--text); outline: none; }
-.input:focus { border-color: var(--primary); }
-.btn { height: 40px; border-radius: 8px; border: 1px solid transparent; padding: 0 16px; font-size: 14px; cursor: pointer; font-family: inherit; }
-.btn-primary { background: var(--primary); color: #fff; }
-.btn-primary:hover { background: var(--primary-dark); }
-.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
-.btn-outline { background: #fff; border-color: var(--primary); color: var(--primary); }
-.btn-outline:disabled { opacity: .5; cursor: not-allowed; }
-.btn-text { background: transparent; color: var(--text-sub); height: 32px; padding: 0 8px; }
-.btn-danger { background: #fff; border-color: var(--danger); color: var(--danger); }
-.btn-filter { background: #fff; border-color: var(--border); color: var(--text); }
-.btn-filter.active { background: #fff3e8; border-color: var(--warn); color: var(--warn); }
-.error-text { color: var(--danger); font-size: 13px; min-height: 18px; margin-top: 8px; }
-
-/* 主界面 */
-.main-view { max-width: 720px; margin: 0 auto; padding-bottom: 40px; }
-.topbar { height: 56px; background: var(--card); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; position: sticky; top: 0; z-index: 10; }
-.brand { display: flex; align-items: center; gap: 10px; }
-.brand-mark { width: 30px; height: 30px; border-radius: 8px; background: var(--primary); color: #fff; font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
-.brand-name { font-size: 16px; font-weight: 600; }
-.topbar-right { display: flex; align-items: center; gap: 8px; }
-.user-name { font-size: 13px; color: var(--text-sub); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tabs { display: flex; background: var(--card); border-bottom: 1px solid var(--border); position: sticky; top: 56px; z-index: 9; }
-.tab { flex: 1; height: 44px; background: transparent; border: none; border-bottom: 2px solid transparent; font-size: 14px; color: var(--text-sub); cursor: pointer; font-family: inherit; }
-.tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 500; }
-.tab-content { padding: 16px; }
-
-/* 统计 */
-.stats { display: flex; gap: 12px; margin-bottom: 16px; }
-.stat-card { flex: 1; background: var(--card); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; align-items: center; border: 1px solid var(--border); }
-.stat-num { font-size: 28px; font-weight: 600; color: var(--primary); line-height: 1.2; }
-.stat-warn .stat-num { color: var(--danger); }
-.stat-label { font-size: 12px; color: var(--text-sub); margin-top: 4px; }
-.toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
-.search-input { flex: 1; }
-.empty-text { text-align: center; color: var(--text-sub); font-size: 14px; padding: 40px 0; }
-
-/* 库存条目 */
-.item-list { display: flex; flex-direction: column; gap: 10px; }
-.item-card { background: var(--card); border-radius: 12px; padding: 14px 16px; border: 1px solid var(--border); cursor: pointer; }
-.item-card:hover { border-color: var(--primary); }
-.item-card.is-low { border-left: 4px solid var(--danger); }
-.item-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.item-name { font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.item-qty { font-size: 18px; font-weight: 600; white-space: nowrap; }
-.item-qty.low { color: var(--danger); }
-.item-meta { font-size: 12px; color: var(--text-sub); margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
-.item-badge { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 10px; background: #fff3e8; color: var(--warn); }
-.item-badge.ok { background: #e8f5e9; color: #1a7f37; }
-
-/* 问答 */
-.chat-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.chat-title { font-size: 15px; font-weight: 600; }
-.btn-model { background: #fff; border-color: var(--border); color: var(--text-sub); font-size: 12px; height: 32px; }
-.model-picker { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 6px; margin-bottom: 10px; max-height: 200px; overflow-y: auto; }
-.model-option { width: 100%; text-align: left; padding: 8px 10px; background: transparent; border: none; border-radius: 6px; font-size: 13px; cursor: pointer; font-family: inherit; color: var(--text); }
-.model-option:hover { background: var(--bg); }
-.chat-messages { background: var(--card); border: 1px solid var(--border); border-radius: 12px; min-height: 320px; max-height: 55vh; overflow-y: auto; padding: 14px; margin-bottom: 10px; }
-.chat-hint-title { font-size: 13px; color: var(--text-sub); margin-bottom: 10px; }
-.hint-chip { display: inline-block; margin: 0 6px 6px 0; padding: 6px 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg); font-size: 12px; color: var(--primary); cursor: pointer; font-family: inherit; }
-.msg { margin-bottom: 14px; display: flex; }
-.msg.user { justify-content: flex-end; }
-.msg-bubble { max-width: 85%; padding: 9px 12px; border-radius: 12px; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
-.msg.user .msg-bubble { background: var(--primary); color: #fff; border-bottom-right-radius: 4px; }
-.msg.assistant .msg-bubble { background: var(--bg); border-bottom-left-radius: 4px; }
-.chat-input-row { display: flex; gap: 8px; }
-.chat-input-row .input { flex: 1; }
-
-/* 告警 */
-.section-title { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
-.alert-list { display: flex; flex-direction: column; gap: 8px; }
-.alert-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
-.alert-name { font-size: 14px; font-weight: 500; }
-.alert-detail { font-size: 12px; color: var(--text-sub); margin-top: 4px; }
-
-/* 弹窗 */
-.modal { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px; }
-.modal-mask { position: absolute; inset: 0; background: rgba(0,0,0,.4); }
-.modal-card { position: relative; width: 100%; max-width: 440px; background: var(--card); border-radius: 14px; max-height: 90vh; overflow-y: auto; }
-.modal-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--border); }
-.modal-title { font-size: 16px; font-weight: 600; }
-.modal-close { background: transparent; border: none; font-size: 24px; color: var(--text-sub); cursor: pointer; line-height: 1; }
-.modal-body { padding: 16px 20px; }
-.modal-body .field-label { display: block; margin: 12px 0 6px; }
-.modal-body > .input:first-child { margin-top: 0; }
-.form-row { display: flex; gap: 10px; }
-.form-row > div { flex: 1; min-width: 0; }
-.modal-footer { display: flex; gap: 8px; justify-content: flex-end; padding: 14px 20px; border-top: 1px solid var(--border); }
-.modal-footer .btn-danger { margin-right: auto; }
-
-@media (max-width: 480px) {
-  .brand-name { font-size: 14px; }
-  .toolbar { flex-wrap: wrap; }
-  .toolbar .search-input { flex-basis: 100%; }
-  .form-row { flex-wrap: wrap; }
-  .form-row > div { flex-basis: 45%; }
-}
-
 </style>
 </head>
 <body>
 <div id="app" class="app">
-  <!-- 登录页 -->
-  <section id="loginView" class="login-view hidden">
-    <div class="login-card">
-      <div class="login-logo">库存</div>
-      <h1 class="login-title">库存管理系统</h1>
-      <p class="login-subtitle">部门共享库存 · 对话式查询</p>
-      <div class="login-form">
-        <label class="field-label">邮箱</label>
-        <input id="loginEmail" class="input" type="email" placeholder="输入你的邮箱" autocomplete="email">
-        <label class="field-label">验证码</label>
-        <div class="code-row">
-          <input id="loginCode" class="input" type="text" placeholder="邮件收到的验证码" autocomplete="one-time-code">
-          <button id="sendCodeBtn" class="btn btn-outline" type="button">获取验证码</button>
+
+<!-- ========== 登录 ========== -->
+<section id="authView" class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-logo">库存</div>
+    <div class="auth-title">库存管理系统</div>
+    <div class="auth-sub">分区管理 · 日期预警 · 对话查询</div>
+    <div class="auth-tabs">
+      <button id="tabLogin" class="auth-tab active" type="button">登录</button>
+      <button id="tabSignup" class="auth-tab" type="button">注册</button>
+    </div>
+
+    <!-- 登录表单 -->
+    <div id="loginForm">
+      <div class="field"><label>邮箱</label><input id="loginEmail" class="input" type="email" placeholder="你的邮箱" autocomplete="username"></div>
+      <div class="field"><label>密码</label><input id="loginPassword" class="input" type="password" placeholder="密码" autocomplete="current-password"></div>
+      <button id="loginBtn" class="btn btn-primary btn-lg" type="button">登录</button>
+      <div style="text-align:center;margin-top:14px"><button id="forgotBtn" class="link" type="button">忘记密码？</button></div>
+    </div>
+
+    <!-- 注册表单 -->
+    <div id="signupForm" class="hidden">
+      <div class="field"><label>邮箱</label><input id="signupEmail" class="input" type="email" placeholder="你的邮箱" autocomplete="email"></div>
+      <div class="field"><label>验证码（邮箱验证，仅注册时需要）</label>
+        <div class="code-row"><input id="signupCode" class="input" type="text" placeholder="邮件验证码"><button id="sendCodeBtn" class="btn btn-outline" type="button">获取验证码</button></div>
+      </div>
+      <div class="field"><label>设置密码（至少 6 位）</label><input id="signupPassword" class="input" type="password" placeholder="设置密码" autocomplete="new-password"></div>
+      <div class="field"><label>确认密码</label><input id="signupPassword2" class="input" type="password" placeholder="再输入一次" autocomplete="new-password"></div>
+      <button id="signupBtn" class="btn btn-primary btn-lg" type="button">注册</button>
+    </div>
+
+    <!-- 找回密码 -->
+    <div id="resetForm" class="hidden">
+      <div class="field"><label>邮箱</label><input id="resetEmail" class="input" type="email" placeholder="注册时的邮箱"></div>
+      <div class="field"><label>验证码</label>
+        <div class="code-row"><input id="resetCode" class="input" type="text" placeholder="邮件验证码"><button id="resetSendBtn" class="btn btn-outline" type="button">获取验证码</button></div>
+      </div>
+      <div class="field"><label>新密码</label><input id="resetPassword" class="input" type="password" placeholder="至少 6 位"></div>
+      <button id="resetBtn" class="btn btn-primary btn-lg" type="button">重置密码</button>
+      <div style="text-align:center;margin-top:14px"><button id="resetBackBtn" class="link" type="button">返回登录</button></div>
+    </div>
+
+    <div id="authMsg" class="msg"></div>
+    <div class="auth-foot">首次注册需邮箱验证一次，之后用账号密码登录</div>
+  </div>
+</section>
+
+<!-- ========== 主界面 ========== -->
+<section id="mainView" class="hidden">
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark">库存</div><div class="brand-name">库存管理系统</div></div>
+    <div class="top-right">
+      <button id="bellBtn" class="bell" type="button">🔔<span id="bellDot" class="bell-dot hidden">0</span></button>
+      <div class="user-chip"><div id="avatar" class="avatar">U</div><span id="userName"></span></div>
+      <button id="logoutBtn" class="btn btn-ghost" type="button">退出</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="side-title">工作台</div>
+      <button class="nav-item active" data-view="inventory" type="button"><span class="nav-icon">📦</span><span>全部物料</span><span id="navAllCount" class="nav-count">0</span></button>
+      <button class="nav-item" data-view="alerts" type="button"><span class="nav-icon">⚠️</span><span>告警中心</span><span id="navAlertCount" class="nav-count">0</span></button>
+      <button class="nav-item" data-view="chat" type="button"><span class="nav-icon">💬</span><span>库存问答</span></button>
+      <div class="side-divider"></div>
+      <div class="side-title">区域分类</div>
+      <div id="catNav"></div>
+      <div class="side-divider"></div>
+      <button class="nav-item" data-view="categories" type="button"><span class="nav-icon">⚙️</span><span>分区管理</span></button>
+    </aside>
+
+    <main class="main">
+      <!-- 物料视图 -->
+      <div id="viewInventory">
+        <div class="page-head">
+          <div><div id="pageTitle" class="page-title">全部物料</div><div id="pageDesc" class="page-desc">按区域分类管理库存、校验日期与有效期</div></div>
+          <button id="addBtn" class="btn btn-primary" type="button">＋ 新增物料</button>
         </div>
-        <button id="loginBtn" class="btn btn-primary" type="button">登录 / 注册</button>
-        <p id="loginTip" class="login-tip"></p>
-        <p id="loginError" class="error-text"></p>
+        <div class="stats">
+          <div class="stat blue"><div class="stat-top"><span class="stat-label">物料总数</span><span class="stat-icon">📦</span></div><div id="statTotal" class="stat-num">0</div><div class="stat-hint">在册记录</div></div>
+          <div class="stat red"><div class="stat-top"><span class="stat-label">库存偏低</span><span class="stat-icon">📉</span></div><div id="statLow" class="stat-num">0</div><div class="stat-hint">数量 ≤ 阈值</div></div>
+          <div class="stat amber"><div class="stat-top"><span class="stat-label">即将过期</span><span class="stat-icon">⏳</span></div><div id="statExp" class="stat-num">0</div><div class="stat-hint">30 天内到期</div></div>
+          <div class="stat purple"><div class="stat-top"><span class="stat-label">待校验</span><span class="stat-icon">🔍</span></div><div id="statVerify" class="stat-num">0</div><div class="stat-hint">30 天内需校验</div></div>
+        </div>
+        <div class="toolbar">
+          <div class="search"><span class="search-icon">🔍</span><input id="searchInput" class="input" type="text" placeholder="搜索名称 / 规格 / 位置 / 备注 / 供应商"></div>
+          <select id="statusFilter" class="select"><option value="all">全部状态</option><option value="low">库存偏低</option><option value="exp">即将过期</option><option value="verify">待校验</option><option value="normal">正常</option></select>
+          <select id="sortBy" class="select"><option value="updated">最近更新</option><option value="name">名称排序</option><option value="qty">数量从少到多</option><option value="expiry">最早过期</option></select>
+        </div>
+        <div id="itemArea"></div>
       </div>
-      <p class="login-note">首次登录会自动注册，无需密码</p>
-    </div>
-  </section>
 
-  <!-- 主界面 -->
-  <section id="mainView" class="main-view hidden">
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-mark">库存</span>
-        <span class="brand-name">库存管理系统</span>
+      <!-- 告警中心 -->
+      <div id="viewAlerts" class="hidden">
+        <div class="page-head"><div><div class="page-title">告警中心</div><div class="page-desc">库存、有效期、校验到期统一监控，所有提醒都在系统内</div></div></div>
+        <div class="alert-summary">
+          <div class="alert-box low"><h3>库存偏低</h3><div id="alertLowN" class="n">0</div></div>
+          <div class="alert-box exp"><h3>即将过期</h3><div id="alertExpN" class="n">0</div></div>
+          <div class="alert-box ver"><h3>待校验</h3><div id="alertVerN" class="n">0</div></div>
+        </div>
+        <div class="alert-list" id="alertList"></div>
       </div>
-      <div class="topbar-right">
-        <span id="userName" class="user-name"></span>
-        <button id="logoutBtn" class="btn btn-text" type="button">退出</button>
-      </div>
-    </header>
 
-    <nav class="tabs">
-      <button class="tab active" data-tab="inventory" type="button">库存列表</button>
-      <button class="tab" data-tab="chat" type="button">库存问答</button>
-      <button class="tab" data-tab="alerts" type="button">告警记录</button>
-    </nav>
-
-    <!-- 库存列表 -->
-    <div id="tabInventory" class="tab-content">
-      <div class="stats">
-        <div class="stat-card"><span class="stat-num" id="statTotal">0</span><span class="stat-label">物料总数</span></div>
-        <div class="stat-card stat-warn"><span class="stat-num" id="statLow">0</span><span class="stat-label">库存偏低</span></div>
-      </div>
-      <div class="toolbar">
-        <input id="searchInput" class="input search-input" type="text" placeholder="搜索物料 / 位置 / 备注">
-        <button id="filterLowBtn" class="btn btn-filter" type="button">仅看低库存</button>
-        <button id="addBtn" class="btn btn-primary" type="button">+ 新增</button>
-      </div>
-      <p id="inventoryError" class="error-text"></p>
-      <div id="inventoryList" class="item-list"></div>
-      <p id="inventoryEmpty" class="empty-text hidden">暂无库存记录，点「新增」添加第一条</p>
-    </div>
-
-    <!-- 库存问答 -->
-    <div id="tabChat" class="tab-content hidden">
-      <div class="chat-header">
-        <span class="chat-title">库存问答</span>
-        <button id="modelBtn" class="btn btn-model" type="button">模型：Auto ▾</button>
-      </div>
-      <div id="modelPicker" class="model-picker hidden"></div>
-      <div id="chatMessages" class="chat-messages">
-        <div class="chat-hint">
-          <p class="chat-hint-title">直接问我库存情况，例如：</p>
-          <button class="hint-chip" data-q="哪些物料库存低于阈值？" type="button">哪些物料库存低于阈值？</button>
-          <button class="hint-chip" data-q="MAX77787 还有多少？" type="button">MAX77787 还有多少？</button>
-          <button class="hint-chip" data-q="帮我汇总一下当前库存" type="button">帮我汇总一下当前库存</button>
+      <!-- 问答 -->
+      <div id="viewChat" class="hidden">
+        <div class="chat-page">
+          <div class="chat-bar">
+            <div><div class="page-title">库存问答</div><div class="page-desc">直接问库存情况，基于实时数据回答</div></div>
+            <select id="modelSel" class="model-sel"></select>
+          </div>
+          <div id="chatBox" class="chat-box">
+            <div class="chat-hint"><h3>试试这样问</h3><div class="hints">
+              <button class="hint" data-q="哪些物料库存低于阈值？" type="button">哪些物料库存低于阈值？</button>
+              <button class="hint" data-q="哪些物料快过期了？" type="button">哪些物料快过期了？</button>
+              <button class="hint" data-q="设备区有哪些东西？" type="button">设备区有哪些东西？</button>
+              <button class="hint" data-q="汇总一下当前库存" type="button">汇总一下当前库存</button>
+            </div></div>
+          </div>
+          <div class="chat-input">
+            <input id="chatInput" class="input" type="text" placeholder="输入问题，回车发送">
+            <button id="chatSend" class="btn btn-primary" type="button">发送</button>
+            <button id="chatStop" class="btn btn-danger hidden" type="button">停止</button>
+          </div>
+          <div id="chatMsg" class="msg"></div>
         </div>
       </div>
-      <p id="chatError" class="error-text"></p>
-      <div class="chat-input-row">
-        <input id="chatInput" class="input" type="text" placeholder="输入问题，回车发送">
-        <button id="chatSendBtn" class="btn btn-primary" type="button">发送</button>
-        <button id="chatStopBtn" class="btn btn-danger hidden" type="button">停止</button>
-      </div>
-    </div>
 
-    <!-- 告警记录 -->
-    <div id="tabAlerts" class="tab-content hidden">
-      <div class="section-title">告警记录</div>
-      <div id="alertList" class="alert-list"></div>
-      <p id="alertEmpty" class="empty-text hidden">暂无告警记录</p>
-    </div>
-  </section>
+      <!-- 分区管理 -->
+      <div id="viewCategories" class="hidden">
+        <div class="page-head"><div><div class="page-title">分区管理</div><div class="page-desc">维护区域分类的说明和负责人</div></div><button id="addCatBtn" class="btn btn-primary" type="button">＋ 新增分区</button></div>
+        <div class="cat-table" id="catTable"></div>
+      </div>
+    </main>
+  </div>
+</section>
 
-  <!-- 编辑弹窗 -->
-  <div id="editorModal" class="modal hidden">
-    <div class="modal-mask" data-close="1"></div>
-    <div class="modal-card">
-      <div class="modal-header">
-        <span id="editorTitle" class="modal-title">新增库存</span>
-        <button class="modal-close" data-close="1" type="button">×</button>
+<!-- ========== 物料编辑弹窗 ========== -->
+<div id="itemModal" class="modal hidden">
+  <div class="mask" data-close="item"></div>
+  <div class="modal-card">
+    <div class="modal-head"><span id="itemModalTitle" class="modal-title">新增物料</span><button class="x" data-close="item" type="button">×</button></div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="field full"><label>物料名称 *</label><input id="fName" class="input" type="text" placeholder="例如 MAX77787 充电器IC"></div>
+        <div class="field"><label>所属分区</label><select id="fCategory" class="input"></select></div>
+        <div class="field"><label>规格型号</label><input id="fSpec" class="input" type="text" placeholder="例如 QFN-32"></div>
+        <div class="field"><label>数量</label><input id="fQuantity" class="input" type="number" step="any" placeholder="0"></div>
+        <div class="field"><label>告警阈值</label><input id="fThreshold" class="input" type="number" step="any" placeholder="0"></div>
+        <div class="field"><label>单位</label><input id="fUnit" class="input" type="text" placeholder="pcs / 台 / 卷"></div>
+        <div class="field"><label>供应商 / 品牌</label><input id="fSupplier" class="input" type="text" placeholder="可选"></div>
+        <div class="field"><label>存放位置</label><input id="fLocation" class="input" type="text" placeholder="例如 A区3号架"></div>
+        <div class="field"><label>校验日期</label><input id="fVerify" class="input" type="date"></div>
+        <div class="field"><label>有效期至</label><input id="fExpiry" class="input" type="date"></div>
+        <div class="field full"><label>备注信息</label><textarea id="fNote" class="input" placeholder="使用说明、注意事项、校准证书位置等"></textarea></div>
       </div>
-      <div class="modal-body">
-        <label class="field-label">物料名称 <span class="required">*</span></label>
-        <input id="fName" class="input" type="text" placeholder="例如 MAX77787 充电器IC">
-        <div class="form-row">
-          <div><label class="field-label">数量</label><input id="fQuantity" class="input" type="number" step="any" placeholder="0"></div>
-          <div><label class="field-label">告警阈值</label><input id="fThreshold" class="input" type="number" step="any" placeholder="0"></div>
-          <div><label class="field-label">单位</label><input id="fUnit" class="input" type="text" placeholder="pcs"></div>
-        </div>
-        <label class="field-label">存放位置</label>
-        <input id="fLocation" class="input" type="text" placeholder="例如 A区3号架">
-        <label class="field-label">备注</label>
-        <input id="fNote" class="input" type="text" placeholder="可选">
-        <p id="formError" class="error-text"></p>
-      </div>
-      <div class="modal-footer">
-        <button id="deleteBtn" class="btn btn-danger hidden" type="button">删除</button>
-        <button id="cancelBtn" class="btn btn-outline" type="button">取消</button>
-        <button id="saveBtn" class="btn btn-primary" type="button">保存</button>
-      </div>
+      <div id="itemFormMsg" class="msg"></div>
     </div>
+    <div class="modal-foot"><button id="deleteItemBtn" class="btn btn-danger hidden" type="button">删除</button><button class="btn btn-outline" data-close="item" type="button">取消</button><button id="saveItemBtn" class="btn btn-primary" type="button">保存</button></div>
   </div>
 </div>
 
+<!-- ========== 分区编辑弹窗 ========== -->
+<div id="catModal" class="modal hidden">
+  <div class="mask" data-close="cat"></div>
+  <div class="modal-card" style="max-width:440px">
+    <div class="modal-head"><span id="catModalTitle" class="modal-title">新增分区</span><button class="x" data-close="cat" type="button">×</button></div>
+    <div class="modal-body">
+      <div class="field"><label>分区名称 *</label><input id="cName" class="input" type="text" placeholder="例如 设备区"></div>
+      <div class="field"><label>负责人</label><input id="cOwner" class="input" type="text" placeholder="例如 张三"></div>
+      <div class="field"><label>分区说明 / 备注</label><textarea id="cNote" class="input" placeholder="这个区域存放什么、管理要求等"></textarea></div>
+      <div id="catFormMsg" class="msg"></div>
+    </div>
+    <div class="modal-foot"><button id="deleteCatBtn" class="btn btn-danger hidden" type="button">删除</button><button class="btn btn-outline" data-close="cat" type="button">取消</button><button id="saveCatBtn" class="btn btn-primary" type="button">保存</button></div>
+  </div>
+</div>
+
+</div>
 <script>
 var WorkBuddyCloud=(()=>{var ie=Object.defineProperty;var _t=Object.getOwnPropertyDescriptor;var Tt=Object.getOwnPropertyNames;var Ot=Object.prototype.hasOwnProperty;var a=(r,e)=>ie(r,"name",{value:e,configurable:!0});var At=(r,e)=>{for(var t in e)ie(r,t,{get:e[t],enumerable:!0})},Rt=(r,e,t,s)=>{if(e&&typeof e=="object"||typeof e=="function")for(let n of Tt(e))!Ot.call(r,n)&&n!==t&&ie(r,n,{get:()=>e[n],enumerable:!(s=_t(e,n))||s.enumerable});return r};var $t=r=>Rt(ie({},"__esModule",{value:!0}),r);var nr={};At(nr,{AuthModule:()=>D,CLOUD_MODULE_PATHS:()=>R,CLOUD_PATH_PREFIX:()=>j,CloudOpenAIError:()=>x,CloudStoragePathError:()=>w,DEFAULT_SIGNED_URL_TTL_SECONDS:()=>ge,LlmModule:()=>M,MAX_SIGNED_URL_TTL_SECONDS:()=>ye,PUBLISHABLE_KEY_HEADER:()=>be,RUNTIME_STORAGE_BUCKET:()=>W,WorkBuddyCloudClient:()=>se,WorkBuddyCloudConfigError:()=>T,WorkBuddyDatabaseModule:()=>J,WorkBuddyStorageBucket:()=>H,WorkBuddyStorageDownload:()=>te,WorkBuddyStorageModule:()=>re,anonymousTokenProvider:()=>oe,createMemoryStorage:()=>ke,createWorkBuddyCloud:()=>vt,getModelCapability:()=>Oe,getModelDisplayName:()=>Te,shouldClearCredentials:()=>Pt});var T=class extends Error{static{a(this,"WorkBuddyCloudConfigError")}constructor(e){super(e),this.name="WorkBuddyCloudConfigError"}};var Ut=/^wbpk_/;function Le(r,e){if(typeof r!="string"||r.trim()==="")throw new T(`${e} is required and must be a non-empty string.`);let t=r.trim(),s;try{s=new URL(t)}catch{throw new T(`${e} must be an absolute URL, received: ${t}`)}if(s.protocol!=="https:"&&s.protocol!=="http:")throw new T(`${e} must use http(s), received protocol: ${s.protocol}`);return t.replace(/\/+$/,"")}a(Le,"normalizeHttpUrl");function It(r){if(r!=null&&r!=="")return Le(r,"endpoint");let e=globalThis.location?.origin;if(typeof e!="string"||e==="")throw new T("endpoint is required outside browsers (no location.origin to fall back to).");return e.replace(/\/+$/,"")}a(It,"resolveEndpoint");function Ct(r){if(typeof r!="string"||r.trim()==="")throw new T("publishableKey is required and must be a non-empty string.");let e=r.trim();if(!Ut.test(e))throw new T('publishableKey must start with "wbpk_".');return e}a(Ct,"normalizePublishableKey");function Lt(r){if(r)return r;if(typeof globalThis.fetch!="function")throw new T("Global fetch is unavailable in this runtime; pass options.fetch explicitly.");return globalThis.fetch.bind(globalThis)}a(Lt,"resolveFetch");function je(r){if(!r||typeof r!="object")throw new T("createWorkBuddyCloud requires publishableKey.");return Object.freeze({endpoint:It(r.endpoint),oauthRelayBaseUrl:r.oauthRelayBaseUrl?Le(r.oauthRelayBaseUrl,"oauthRelayBaseUrl"):"",publishableKey:Ct(r.publishableKey),fetch:Lt(r.fetch)})}a(je,"resolveRuntimeConfig");var be="x-wb-webapp-access-key";function we(r,e){return async(t,s)=>{let n=new Headers(s?.headers);if(n.set(be,r.publishableKey),!n.has("Authorization")){let i=await e();i&&n.set("Authorization",`Bearer ${i}`)}return r.fetch(t,{...s,headers:n})}}a(we,"createCloudFetch");var oe=a(()=>Promise.resolve(void 0),"anonymousTokenProvider");var j="/.cloud",R=Object.freeze({auth:`${j}/auth`,database:`${j}/database/rest`,storage:`${j}/storage`,llm:`${j}/llm`});var jt="workbuddy-cloud.pkce.workbuddy.",Bt="workbuddy-cloud.pkce-done.workbuddy.";function Be(r){let e="";for(let t of r)e+=String.fromCharCode(t);return btoa(e).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}a(Be,"base64UrlEncode");function De(){let r=globalThis.crypto;return typeof r?.getRandomValues=="function"&&typeof r?.subtle?.digest=="function"&&typeof globalThis.btoa=="function"}a(De,"hasWebCrypto");function Ne(){let r=new Uint8Array(32);return globalThis.crypto.getRandomValues(r),Be(r)}a(Ne,"createCodeVerifier");async function Me(r){let e=new TextEncoder().encode(r),t=await globalThis.crypto.subtle.digest("SHA-256",e);return Be(new Uint8Array(t))}a(Me,"computeS256Challenge");var ae=class{static{a(this,"WorkBuddyPkceStore")}verifierKey;consumedKey;constructor(e){this.verifierKey=jt+e,this.consumedKey=Bt+e}usable(){let e=this.storage();if(!e)return!1;try{let t=`${this.verifierKey}.probe`;return e.setItem(t,"1"),e.removeItem(t),!0}catch{return!1}}saveVerifier(e){try{let t=this.storage();return t?(t.setItem(this.verifierKey,e),t.removeItem(this.consumedKey),!0):!1}catch{return!1}}readVerifier(){try{return this.storage()?.getItem(this.verifierKey)??null}catch{return null}}clearVerifier(){try{this.storage()?.removeItem(this.verifierKey)}catch{}}markConsumed(e){try{this.storage()?.setItem(this.consumedKey,e)}catch{}}isConsumed(e){try{return!!e&&this.storage()?.getItem(this.consumedKey)===e}catch{return!1}}storage(){try{return globalThis.sessionStorage??null}catch{return null}}};var b={signUp:"/v1/signup",signIn:"/v1/signin",signInWithProvider:"/v1/signin/with/provider",token:"/v1/token",loginWechat:"/v1/login-wechat",loginWechatWeb:"/v1/login-wechat-web",loginWorkBuddy:"/v1/login-workbuddy",loginWorkBuddyMiniProgram:"/v1/login-workbuddy-miniprogram",signOut:"/v1/user/signout",userMe:"/v1/user/me",verification:"/v1/verification",verificationVerify:"/v1/verification/verify",resetPassword:"/v1/reset",sudo:"/v1/user/sudo",userPassword:"/v1/user/password"};function Se(r,e){let t=r??{},s=typeof t.access_token=="string"?t.access_token:"";if(!s)throw Mt("response has no access_token");let n=typeof t.refresh_token=="string"?t.refresh_token:"",i=typeof t.expires_in=="number"?t.expires_in:0;return{accessToken:s,refreshToken:n,expiresAt:e+i*1e3,user:Dt(t)}}a(Se,"parseSession");function Dt(r){let e=r.is_anonymous===!0;return{id:typeof r.sub=="string"?r.sub:"",name:O(r.name),avatarUrl:O(r.avatar_url),isAnonymous:e,raw:r}}a(Dt,"userFromSessionPayload");function Fe(r){let e=r??{},t=typeof e.sub=="string"?e.sub:typeof e.uid=="string"?e.uid:"",s=e.user_metadata??{};return{id:t,email:O(e.email)??O(s.email),phone:O(e.phone_number)??O(e.phone),name:O(e.name),avatarUrl:O(e.avatar_url),isAnonymous:e.is_anonymous===!0||e.scope==="anonymous",raw:e}}a(Fe,"parseUser");function O(r){return typeof r=="string"&&r!==""?r:void 0}a(O,"pickString");function qe(r,e){let t=e??{},s=typeof t.error=="string"?t.error:void 0,n=O(t.error_description)??O(t.message)??O(t.msg)??`HTTP ${r}`;return{kind:Nt(r,s),message:n,status:r,code:s,cause:e}}a(qe,"normalizeHttpError");function Nt(r,e){if(e==="invalid_grant")return"unauthenticated";switch(r){case 400:return"invalid-request";case 401:return"unauthenticated";case 403:return"permission-denied";case 404:return"not-found";case 429:return"rate-limited";case 501:return"unimplemented";case 503:return"backend-unavailable";default:return r>=500?"backend-unavailable":"unknown"}}a(Nt,"errorKind");function K(r){return{kind:"network",message:`request failed before a response was received: ${r instanceof Error?r.message:String(r)}`,status:0,cause:r}}a(K,"normalizeNetworkError");function Mt(r){let e=new Error(`workbuddy-cloud auth: ${r}`);return e.kind="unknown",e.status=0,e}a(Mt,"sessionShapeError");var ce=class{static{a(this,"SessionManager")}store;refresh;emit;isCredentialsRejected;now;inflight=null;signOutEpoch=0;lastFailure=null;constructor(e){this.store=e.store,this.refresh=e.refresh,this.emit=e.emit,this.isCredentialsRejected=e.isCredentialsRejected,this.now=e.now??Date.now}peek(){return this.store.read()}async ensure(){let e=this.store.read();return e?this.isExpiring(e)?e.refreshToken?this.refreshOnce(e):this.abandon():e:null}async forceRefresh(){let e=this.store.read();return e?.refreshToken?this.refreshOnce(e,{ignoreCooldown:!0}):null}commitSignIn(e){return this.lastFailure=null,this.store.write(e),this.emit("SIGNED_IN",e),e}commitUserUpdate(e){return this.store.write(e),this.emit("USER_UPDATED",e),e}clear(){this.signOutEpoch+=1,this.lastFailure=null,this.inflight=null,this.store.clear(),this.emit("SIGNED_OUT",null)}isExpiring(e){return typeof e.expiresAt!="number"?!0:e.expiresAt-this.now()<9e4}refreshOnce(e,t={}){if(this.inflight)return this.inflight;if(!t.ignoreCooldown&&this.inCooldown(e.refreshToken))return Promise.resolve(null);let s=this.doRefresh(e).finally(()=>{this.inflight=null});return this.inflight=s,s}inCooldown(e){let t=this.lastFailure;return t!==null&&t.token===e&&this.now()-t.at<6e4}async doRefresh(e){let t=this.signOutEpoch,s=e.refreshToken,n;try{n=await this.refresh(s)}catch(o){return this.onRefreshFailed(s,o)}if(this.signOutEpoch!==t)return this.store.clear(),null;let i=this.store.read();return i&&i.refreshToken!==s?i:(this.lastFailure=null,this.store.write(n),this.emit("TOKEN_REFRESHED",n),n)}onRefreshFailed(e,t){return this.isCredentialsRejected(t)?this.abandon():(this.lastFailure={token:e,at:this.now()},null)}abandon(){return this.store.clear(),this.lastFailure=null,this.emit("SIGNED_OUT",null),null}};var Ft="workbuddy-cloud.session.";function ke(){let r=new Map;return{getItem:a(e=>r.get(e)??null,"getItem"),setItem:a((e,t)=>{r.set(e,t)},"setItem"),removeItem:a(e=>{r.delete(e)},"removeItem")}}a(ke,"createMemoryStorage");function We(r){if(r)return r;try{let e="__workbuddy_probe__";return globalThis.localStorage.setItem(e,"1"),globalThis.localStorage.removeItem(e),globalThis.localStorage}catch{return ke()}}a(We,"resolveStorage");var ue=class{static{a(this,"SessionStore")}storage;key;constructor(e,t){this.storage=e,this.key=Ft+t}read(){let e;try{e=this.storage.getItem(this.key)}catch{return null}if(!e)return null;try{let t=JSON.parse(e);return qt(t)?t:this.discard()}catch{return this.discard()}}write(e){try{this.storage.setItem(this.key,JSON.stringify(e))}catch{}}clear(){try{this.storage.removeItem(this.key)}catch{}}discard(){return this.clear(),null}};function qt(r){if(!r||typeof r!="object")return!1;let e=r;return typeof e.accessToken=="string"&&e.accessToken!==""&&typeof e.refreshToken=="string"&&typeof e.expiresAt=="number"&&!!e.user&&typeof e.user=="object"}a(qt,"isStoredSession");function B(r,e){let t=r.email??"",s=r.phone??"";return!!t==!!s?{data:null,error:{kind:"invalid-request",message:`${e} requires exactly one of email or phone`,status:0}}:{data:t?{kind:"email",value:t,username:t}:{kind:"phone",value:s,username:Wt(s)},error:null}}a(B,"resolveAuthIdentifier");function Wt(r){let t=r.replace(/\D/g,"");return t.startsWith("0086")?t=t.slice(4):t.startsWith("86")&&t.length===13&&(t=t.slice(2)),/^1\d{10}$/.test(t)?`+86 ${t}`:r}a(Wt,"normalizePhone");var He="wx907c65e5e107ddcf",Ht="subpackages/secondary/oauth-authorize/index";var de=class{static{a(this,"WorkBuddyMiniProgramAuth")}storage;platform;exchange;key;starting;exchanges=new Map;constructor(e,t,s,n){this.storage=t,this.platform=s,this.exchange=n,this.key=`workbuddy-cloud.miniprogram-workbuddy.${e}`}async signIn(e){if(this.starting)return this.starting;let t=this.start(e);this.starting=t;try{return await t}finally{this.starting=void 0}}async start(e){if(typeof e?.redirectPath!="string"||!e.redirectPath.trim())return P("invalid_request","WorkBuddy login requires redirectPath");let t=this.platform.applicationId;if(typeof t!="string"||!t.trim())return P("invalid_request","WorkBuddy login requires publicConfig.workBuddyOAuthClientId");try{let s=this.platform.getEnvVersion?.(),n=await this.platform.createState(),i={state:n,appId:He,expiresAt:Date.now()+6e5},o=JSON.stringify(i);if(this.storage.setItem(this.key,o),this.storage.getItem(this.key)!==o)return P("storage_unavailable","Could not persist WorkBuddy login; sign in again");let c=await this.platform.navigate({appId:He,path:`${Ht}?client_id=${encodeURIComponent(t)}&redirect_uri=${encodeURIComponent(e.redirectPath)}&state=${encodeURIComponent(n)}`+(s?`&envVersion=${s}`:""),envVersion:"release"});return c.error&&this.storage.removeItem(this.key),c}catch(s){return P("miniprogram_login_failed",xe(s))}}async handleCallback(e){let t=e?.referrerInfo,s=Ke(t?.extraData);if(!s||!s.code&&!s.error)return{data:null,error:null};let n=typeof s.state=="string"?this.exchanges.get(s.state):void 0;if(n)return t?.appId===n.appId?n.task:P("invalid_request","WorkBuddy callback does not match the login source");let i;try{i=this.readPending()}catch(c){return P("storage_unavailable",xe(c))}if(!i)return{data:null,error:null};if(typeof s.state!="string"||!s.state)return P("invalid_request","WorkBuddy callback requires state");if(t?.appId!==i.appId||s.state!==i.state)return P("invalid_request","WorkBuddy callback does not match the login source or state");if(!(typeof s.code=="string"&&s.code)&&!(typeof s.error=="string"&&s.error))return P("invalid_request","WorkBuddy callback has no authorization code");if(!s.error&&(typeof s.redirect_uri!="string"||!s.redirect_uri.trim()))return P("invalid_request","WorkBuddy callback requires redirect_uri");try{if(this.storage.removeItem(this.key),this.storage.getItem(this.key)!==null)return P("storage_unavailable","Could not consume WorkBuddy login; sign in again")}catch(c){return P("storage_unavailable",xe(c))}if(i.expiresAt<=Date.now())return P("invalid_grant","WorkBuddy login expired; sign in again","unauthenticated");if(s.error)return P(String(s.error),typeof s.error_description=="string"?s.error_description:"WorkBuddy authorization was not completed","permission-denied");let o=this.exchange({code:s.code,state:i.state,shortlink:s.redirect_uri});this.exchanges.set(i.state,{appId:i.appId,task:o});try{return await o}finally{this.exchanges.delete(i.state)}}readPending(){let e=this.storage.getItem(this.key);if(!e)return null;let t=Ke(JSON.parse(e));if(!t||typeof t.state!="string"||typeof t.appId!="string"||typeof t.expiresAt!="number")throw new Error("Invalid saved WorkBuddy login; sign in again");return t}};function Ke(r){return r!==null&&typeof r=="object"&&!Array.isArray(r)?r:null}a(Ke,"record");function P(r,e,t="invalid-request"){return{data:null,error:{kind:t,code:r,message:e,status:0}}}a(P,"failure");function xe(r){return r instanceof Error?r.message:String(r)}a(xe,"describe");var Ge=200;function Je(r,e){let t=Array.from(r);return t.length<=e?r:`${t.slice(0,e).join("")}\u2026`}a(Je,"truncateMessage");function Ee(r){let e=r.get("error");if(!e)return null;let t=r.get("error_description"),s=t?`oauth provider rejected the request: ${e}: ${t}`:`oauth provider rejected the request: ${e}`;return Je(s,Ge)}a(Ee,"oauthProviderRejectMessage");var D=class{static{a(this,"AuthModule")}fetch;baseUrl;sessions;storage;oauthRelayBaseUrl;workBuddyPkce;workBuddyMiniProgram;workBuddyExchanges=new Map;listeners=new Map;nextListenerId=1;constructor(e,t,s={}){this.fetch=t,this.baseUrl=`${e.endpoint}${R.auth}`,this.oauthRelayBaseUrl=e.oauthRelayBaseUrl,this.storage=We(s.storage),this.workBuddyPkce=new ae(e.publishableKey),this.sessions=new ce({store:new ue(this.storage,e.publishableKey),refresh:a(n=>this.exchangeRefreshHandle(n),"refresh"),emit:a((n,i)=>this.notify(n,i),"emit"),isCredentialsRejected:a(n=>le(n)&&Ve(n),"isCredentialsRejected")}),s.workBuddyMiniProgram&&(this.workBuddyMiniProgram=new de(e.publishableKey,this.storage,s.workBuddyMiniProgram,n=>this.postForSession(b.loginWorkBuddyMiniProgram,n)))}async getAccessToken(){return(await this.sessions.ensure())?.accessToken}async signInWithWorkBuddyMiniProgram(e){return this.workBuddyMiniProgram?this.workBuddyMiniProgram.signIn(e):h({kind:"unimplemented",status:0,message:"Use createMiniProgramWorkBuddyCloud for WorkBuddy mini program login"})}async handleWorkBuddyMiniProgramCallback(e){return this.workBuddyMiniProgram?this.workBuddyMiniProgram.handleCallback(e):h({kind:"unimplemented",status:0,message:"Use createMiniProgramWorkBuddyCloud for WorkBuddy mini program login"})}async signInWithPassword(e){if(!e.password)return h(p("signInWithPassword requires a password"));let t=B(e,"signInWithPassword");return t.error?h(t.error):this.postForSession(b.signIn,{username:t.data.username,password:e.password})}async signInWithWechat(e,t){return e?t?this.postForSession(b.loginWechat,{code:e,appid:t}):h(p("signInWithWechat requires appid")):h(p("signInWithWechat requires code"))}async signUp(e){let t=B(e,"signUp");if(t.error)return h(t.error);if(!e.verificationToken)return h(p("signUp requires a verificationToken; run sendOtp + verifyOtp first (the provider rejects username+password-only signup)"));let s={verification_token:e.verificationToken};return t.data.kind==="phone"?s.phone_number=t.data.username:s.email=t.data.username,e.password&&(s.password=e.password),this.postForSession(b.signUp,s)}async sendOtp(e){let t=B(e,"sendOtp");if(t.error)return h(t.error);let s={};t.data.kind==="phone"?(s.phone_number=t.data.username,s.target="ANY"):(s.email=t.data.username,s.usage="email",e.emailRedirectTo&&(s.email_redirect_to=e.emailRedirectTo));let n=await this.request(b.verification,{method:"POST",body:s});if(n.error)return h(n.error);let i=n.data??{},o=typeof i.verification_id=="string"?i.verification_id:"";return o?S({verificationId:o,isExistingUser:i.is_user===!0}):h(p("provider returned no verification_id"))}async signInWithOtp(e){let t=B(e,"signInWithOtp");if(t.error)return h(t.error);let s=await this.sendOtp(e);if(s.error)return h(s.error);let{verificationId:n,isExistingUser:i}=s.data,o=t.data.kind==="phone"?{phone:t.data.username}:{email:t.data.username};return S({verificationId:n,isExistingUser:i,isUser:i,verify:a(({token:c,password:u})=>this.verifyOtp({verificationId:n,token:c,...o,isExistingUser:i,password:u}),"verify")})}async verifyOtp(e){let t=B(e,"verifyOtp");if(t.error)return h(t.error);if(!e.verificationId||!e.token)return h(p("verifyOtp requires verificationId and token"));let s=await this.request(b.verificationVerify,{method:"POST",body:{verification_id:e.verificationId,verification_code:e.token}});if(s.error)return h(s.error);let n=s.data??{},i=typeof n.verification_token=="string"?n.verification_token:"";if(!i)return h(p("provider returned no verification_token"));if(e.isExistingUser)return this.postForSession(b.signIn,{username:t.data.username,verification_token:i});let o=t.data.kind==="phone"?{phone:t.data.value,password:e.password}:{email:t.data.value,password:e.password};return this.signUp({...o,verificationToken:i})}async signInWithOAuth(e){if(!this.oauthRelayBaseUrl)return h(p("signInWithOAuth requires oauthRelayBaseUrl"));if(e.provider!=="google"&&e.provider!=="wechat"&&e.provider!=="workbuddy")return h(p("\u5F53\u524D SDK \u4E0D\u652F\u6301\u8BE5\u767B\u5F55\u65B9\u5F0F\uFF0C\u8BF7\u68C0\u67E5 SDK \u7248\u672C\u4E0E\u767B\u5F55\u914D\u7F6E\u3002"));let t=e.redirectTo??zt();return t?this.startRelayOAuth(e,t):h(p("signInWithOAuth requires redirectTo outside a browser environment"))}parseCallbackQuery(e){try{let t=/^https?:\/\//i.test(e)?new URL(e).search:e;return S(new URLSearchParams(t))}catch{return h(p("oauth callback URL is invalid"))}}async handleOAuthCallback(e){let t=this.parseCallbackQuery(e??ve());if(t.error||!t.data)return h(t.error??p("oauth callback URL is invalid"));let s=t.data,n=Ee(s);if(n)return h({kind:"unauthenticated",message:n,status:0});let i=s.get("code");if(!i)return S(null);let o=s.get("state")??"";if(!o)return h(p("oauth callback requires state"));let c=s.get("provider_id");if(c!=="custom-oauth")return h(p("oauth callback requires provider_id=custom-oauth"));let u={provider_id:c,provider_code:i,state:o,provider_params:{state:o}};return this.postForSession(b.signInWithProvider,u)}async handleWechatWebCallback(e){let t=this.parseCallbackQuery(e??ve());if(t.error||!t.data)return h(t.error??p("oauth callback URL is invalid"));let s=t.data,n=Ee(s);if(n)return h({kind:"unauthenticated",message:n,status:0});let i=s.get("code");if(!i)return S(null);let o=s.get("state")??"";if(!o)return h(p("oauth callback requires state"));let c=s.get("provider");return c&&c!=="wechat"?h(p("wechat callback requires provider=wechat")):s.get("provider_id")==="custom-oauth"?h(p("wechat callback must not use provider_id=custom-oauth")):this.postForSession(b.loginWechatWeb,{code:i,state:o})}async handleWorkBuddyCallback(e){let t=this.parseCallbackQuery(e??ve());if(t.error||!t.data)return h(t.error??p("oauth callback URL is invalid"));let s=t.data,n=s.get("provider");if(n&&n!=="workbuddy")return S(null);let i=Ee(s);if(i)return this.workBuddyPkce.clearVerifier(),h({kind:"unauthenticated",message:i,status:0});let o=s.get("code");if(!o)return S(null);let c=s.get("state")??"";if(!c)return h(p("workbuddy callback requires state"));if(s.get("provider_id")==="custom-oauth")return h(p("workbuddy callback must not use provider_id=custom-oauth"));if(this.workBuddyPkce.isConsumed(c))return S(null);let u=this.workBuddyExchanges.get(c);if(u)return u;let d=this.workBuddyPkce.readVerifier();if(!d)return h(p("workbuddy callback has no local PKCE verifier; sign in again in this tab"));this.workBuddyPkce.clearVerifier();let l=this.exchangeWorkBuddyCode(o,c,d);this.workBuddyExchanges.set(c,l);try{return await l}finally{this.workBuddyExchanges.delete(c)}}async exchangeWorkBuddyCode(e,t,s){let n=await this.postForSession(b.loginWorkBuddy,{code:e,state:t,code_verifier:s});return n.data&&this.workBuddyPkce.markConsumed(t),n}async resetPasswordForEmail(e){if(!e)return h(p("resetPasswordForEmail requires email"));let t=await this.request(b.verification,{method:"POST",body:{email:e,usage:"PASSWORD_RESET",target:"USER"}});if(t.error)return h(t.error);let s=t.data??{},n=typeof s.verification_id=="string"?s.verification_id:"";return n?S({updateUser:a(async({nonce:i,password:o})=>{let c=await this.request(b.verificationVerify,{method:"POST",body:{verification_id:n,verification_code:i}});if(c.error)return h(c.error);let u=c.data??{},d=typeof u.verification_token=="string"?u.verification_token:"";if(!d)return h(p("provider returned no verification_token"));let l=await this.request(b.resetPassword,{method:"POST",body:{email:e,new_password:o,verification_token:d}});if(l.error)return h(l.error);let f=await this.signInWithPassword({email:e,password:o});return f.error||this.notify("PASSWORD_RECOVERY",f.data),f},"updateUser")}):h(p("provider returned no verification_id"))}async resetPasswordForOld(e){let t=await this.getAccessToken();if(!t)return h({kind:"unauthenticated",message:"no active session",status:0});let s=await this.request(b.sudo,{method:"POST",token:t,body:{password:e.oldPassword}});if(s.error)return h(s.error);let n=s.data??{},i=typeof n.sudo_token=="string"?n.sudo_token:"";if(!i)return h(p("provider returned no sudo_token"));let o=await this.request(b.userPassword,{method:"PATCH",token:t,body:{sudo_token:i,new_password:e.newPassword}});if(o.error)return h(o.error);let c=await this.getSession();return c.data?(this.notify("USER_UPDATED",c.data),S(c.data)):h(c.error??{kind:"unauthenticated",message:"no active session",status:0})}async getSession(){try{return S(await this.sessions.ensure())}catch(e){return h(le(e)?e:K(e))}}async refreshSession(){try{return S(await this.sessions.forceRefresh())}catch(e){return h(le(e)?e:K(e))}}async getUser(){let e=await this.getAccessToken();if(!e)return h({kind:"unauthenticated",message:"no active session",status:0});let t=await this.request(b.userMe,{method:"GET",token:e});return t.error?(Ve(t.error)&&this.sessions.clear(),h(t.error)):S(Fe(t.data))}async signOut(){let e=this.sessions.peek();return e?.accessToken&&await this.request(b.signOut,{method:"POST",body:{},token:e.accessToken}),this.sessions.clear(),S(null)}onAuthStateChange(e){let t=this.nextListenerId++;return this.listeners.set(t,e),ze(e,"INITIAL_SESSION",this.sessions.peek()),()=>{this.listeners.delete(t)}}async startRelayOAuth(e,t){let s;try{s=new URL(t)}catch{return h(p("signInWithOAuth requires an absolute redirectTo URL"))}let n=new URL(`${this.oauthRelayBaseUrl}/authorize`);if(n.searchParams.set("provider",e.provider),n.searchParams.set("callback_url",s.toString()),e.provider==="workbuddy"){let i=await this.createWorkBuddyProof();if(i.error||!i.data)return h(i.error??p("signInWithOAuth could not create PKCE"));n.searchParams.set("code_challenge",i.data),n.searchParams.set("code_challenge_method","S256")}return S({url:n.toString()})}async createWorkBuddyProof(){if(!De())return h(p("workbuddy sign-in requires WebCrypto; it is unavailable in this runtime (an insecure http:// origin disables it \u2014 serve the app over https)"));if(!this.workBuddyPkce.usable())return h(p("workbuddy sign-in requires sessionStorage to keep the PKCE verifier across the redirect; it is unavailable in this runtime"));let e,t;try{e=Ne(),t=await Me(e)}catch(s){return h(p(`workbuddy sign-in could not create a PKCE proof: ${Kt(s)}`))}return this.workBuddyPkce.saveVerifier(e)?S(t):h(p("workbuddy sign-in could not persist the PKCE verifier"))}async exchangeRefreshHandle(e){let t=await this.request(b.token,{method:"POST",body:{grant_type:"refresh_token",refresh_token:e}});if(t.error)throw t.error;return Se(t.data,Date.now())}async postForSession(e,t,s={}){let n=await this.request(e,{method:"POST",body:t,headers:s.headers});if(n.error)return h(n.error);try{return S(this.sessions.commitSignIn(Se(n.data,Date.now())))}catch(i){return h(le(i)?i:K(i))}}async request(e,t){let s={...t.headers};t.body!==void 0&&(s["Content-Type"]="application/json"),t.token&&(s.Authorization=`Bearer ${t.token}`);let n;try{n=await this.fetch(this.baseUrl+e,{method:t.method,headers:s,body:t.body===void 0?void 0:JSON.stringify(t.body)})}catch(o){return h(K(o))}let i=await Vt(n);return n.ok?S(i):h(qe(n.status,i))}notify(e,t){for(let s of this.listeners.values())ze(s,e,t)}};function S(r){return{data:r,error:null}}a(S,"ok");function h(r){return{data:null,error:r}}a(h,"fail");function p(r){return{kind:"invalid-request",message:r,status:0}}a(p,"badRequest");function Kt(r){return Je(r instanceof Error?r.message:String(r),Ge)}a(Kt,"describeError");function le(r){return!!r&&typeof r=="object"&&typeof r.kind=="string"}a(le,"isCloudError");function Ve(r){return r.kind==="unauthenticated"||r.code==="invalid_grant"}a(Ve,"rejectedCredentials");async function Vt(r){let e=await r.text();if(!e)return null;try{return JSON.parse(e)}catch{return{message:e}}}a(Vt,"readBody");function ze(r,e,t){try{r(e,t)}catch{}}a(ze,"safeInvoke");function zt(){let r=globalThis.location;return r?r.origin+r.pathname:""}a(zt,"currentPageUrl");function ve(){return globalThis.location?.search??""}a(ve,"currentPageSearch");var Pe=a(r=>Math.min(1e3*2**r,3e4),"getRetryDelay"),Ye=[520,503],_e=["GET","HEAD","OPTIONS"];var I=class extends Error{static{a(this,"PostgrestError")}details;hint;code;constructor(e){super(e.message),this.name="PostgrestError",this.details=e.details,this.hint=e.hint,this.code=e.code}toJSON(){return{name:this.name,message:this.message,details:this.details,hint:this.hint,code:this.code}}};function Xe(r,e){return new Promise(t=>{if(e?.aborted){t();return}let s=setTimeout(()=>{e?.removeEventListener("abort",n),t()},r);function n(){clearTimeout(s),t()}a(n,"onAbort"),e?.addEventListener("abort",n)})}a(Xe,"sleep");function Gt(r,e,t,s){return!(!s||t>=3||!_e.includes(r)||!Ye.includes(e))}a(Gt,"shouldRetry");var V=class{static{a(this,"PostgrestBuilder")}method;url;headers;schema;body;shouldThrowOnError=!1;signal;fetch;isMaybeSingle;shouldStripNulls;urlLengthLimit;retryEnabled=!0;constructor(e){this.method=e.method,this.url=e.url,this.headers=new Headers(e.headers),this.schema=e.schema,this.body=e.body,this.shouldThrowOnError=e.shouldThrowOnError??!1,this.signal=e.signal,this.isMaybeSingle=e.isMaybeSingle??!1,this.shouldStripNulls=e.shouldStripNulls??!1,this.urlLengthLimit=e.urlLengthLimit??8e3,this.retryEnabled=e.retry??!0,e.fetch?this.fetch=e.fetch:this.fetch=fetch}throwOnError(){return this.shouldThrowOnError=!0,this}stripNulls(){if(this.headers.get("Accept")==="text/csv")throw new Error("stripNulls() cannot be used with csv()");return this.shouldStripNulls=!0,this}setHeader(e,t){return this.headers=new Headers(this.headers),this.headers.set(e,t),this}retry(e){return this.retryEnabled=e,this}then(e,t){if(this.schema===void 0||(["GET","HEAD"].includes(this.method)?this.headers.set("Accept-Profile",this.schema):this.headers.set("Content-Profile",this.schema)),this.method!=="GET"&&this.method!=="HEAD"&&this.headers.set("Content-Type","application/json"),this.shouldStripNulls){let o=this.headers.get("Accept");o==="application/vnd.pgrst.object+json"?this.headers.set("Accept","application/vnd.pgrst.object+json;nulls=stripped"):(!o||o==="application/json")&&this.headers.set("Accept","application/vnd.pgrst.array+json;nulls=stripped")}let s=this.fetch,i=a(async()=>{let o=0;for(;;){let c={};this.headers.forEach((d,l)=>{c[l]=d}),o>0&&(c["X-Retry-Count"]=String(o));let u;try{u=await s(this.url.toString(),{method:this.method,headers:c,body:JSON.stringify(this.body,(d,l)=>typeof l=="bigint"?l.toString():l),signal:this.signal})}catch(d){if(d?.name==="AbortError"||d?.code==="ABORT_ERR"||!_e.includes(this.method))throw d;if(this.retryEnabled&&o<3){let l=Pe(o);o++,await Xe(l,this.signal);continue}throw d}if(Gt(this.method,u.status,o,this.retryEnabled)){let d=u.headers?.get("Retry-After")??null,l=d!==null?Math.max(0,parseInt(d,10)||0)*1e3:Pe(o);await u.text(),o++,await Xe(l,this.signal);continue}return await this.processResponse(u)}},"executeWithRetry")();return this.shouldThrowOnError||(i=i.catch(o=>{let c="",u="",d="",l=o?.cause;if(l){let g=l?.message??"",y=l?.code??"";c=`${o?.name??"FetchError"}: ${o?.message}`,c+=`
 
@@ -275,16 +396,12 @@ ${l.stack}`)}else c=o?.stack??"";let f=this.url.toString().length;return o?.name
 
 </script>
 <script>
-// 库存管理系统 - 网页共享版
-// 数据源：WorkBuddy 云数据库共享表；身份：邮箱验证码登录；问答：免密钥 LLM
-
-// publicConfig 来自云服务激活结果，可安全放在前端（publishableKey 本身无权限，服务端校验 Origin）
+// 库存管理系统 v2 — 密码认证 / 分区管理 / 日期预警 / 系统内告警 / 对话查询
 const PUBLIC_CONFIG = {
   endpoint: 'https://mp-api.app.workbuddy.host',
   oauthRelayBaseUrl: 'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
   publishableKey: 'wbpk_jgXaa35dOJrdP2Z3rMTBRI_oh2H4kq0YX36Jq3XeJ1de2aakFAc8jkC',
 };
-
 const cloud = WorkBuddyCloud.createWorkBuddyCloud({
   endpoint: PUBLIC_CONFIG.endpoint,
   oauthRelayBaseUrl: PUBLIC_CONFIG.oauthRelayBaseUrl,
@@ -294,375 +411,446 @@ const cloud = WorkBuddyCloud.createWorkBuddyCloud({
 const $ = (id) => document.getElementById(id);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_CONTEXT_ITEMS = 200;
+const WARN_DAYS = 30;
 
 const state = {
-  session: null,
-  items: [],
-  filterLow: false,
-  keyword: '',
-  editingId: null,
-  pendingOtp: null,
-  countdown: 0,
-  countdownTimer: null,
-  models: [],
-  modelId: 'auto',
+  session: null, user: null,
+  items: [], cats: [],
+  view: 'inventory', activeCat: null,
+  keyword: '', statusFilter: 'all', sortBy: 'updated',
+  editingId: null, editingCatId: null,
+  pendingOtp: null, countdownTimer: null,
+  models: [], modelId: '',
   controller: null,
-  messages: [],
+  authMode: 'login',
 };
 
-// ---------- 工具 ----------
-function num(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-}
-function esc(str) {
-  return String(str == null ? '' : str).replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[c]));
-}
-function showError(id, message) {
-  const el = $(id);
-  if (el) el.textContent = message || '';
-}
+function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function msg(id, text, ok) { const el = $(id); if (el) { el.textContent = text || ''; el.className = 'msg' + (ok ? ' ok' : text ? ' err' : ''); } }
+function daysUntil(dateStr) { if (!dateStr) return null; const d = new Date(dateStr); if (isNaN(d.getTime())) return null; const now = new Date(); now.setHours(0, 0, 0, 0); d.setHours(0, 0, 0, 0); return Math.round((d - now) / 86400000); }
+function fmtDate(v) { if (!v) return '-'; const d = new Date(v); if (isNaN(d.getTime())) return String(v).slice(0, 10); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function fmtTime(v) { if (!v) return '-'; const d = new Date(v); if (isNaN(d.getTime())) return '-'; return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+
 function fromRow(row) {
+  const expDays = daysUntil(row.expiry_date);
+  const verDays = daysUntil(row.verify_date);
   return {
-    id: row.id,
-    name: row.name || '',
-    quantity: num(row.quantity),
-    threshold: num(row.threshold),
-    unit: row.unit || '',
-    location: row.location || '',
-    note: row.note || '',
-    updatedBy: row.updated_by || '',
-    updatedAt: row.updated_at || '',
+    id: row.id, name: row.name || '', category: row.category || '未分类',
+    quantity: num(row.quantity), threshold: num(row.threshold), unit: row.unit || '',
+    spec: row.spec || '', supplier: row.supplier || '', location: row.location || '', note: row.note || '',
+    verifyDate: row.verify_date ? fmtDate(row.verify_date) : '',
+    expiryDate: row.expiry_date ? fmtDate(row.expiry_date) : '',
+    expDays, verDays,
     isLow: num(row.quantity) <= num(row.threshold),
+    isExpiring: expDays !== null && expDays <= WARN_DAYS,
+    isExpired: expDays !== null && expDays < 0,
+    isVerifyDue: verDays !== null && verDays <= WARN_DAYS,
+    updatedBy: row.updated_by || '', updatedAt: row.updated_at || '',
   };
 }
+function catColor(name) {
+  const colors = ['#2563eb', '#7c3aed', '#059669', '#d97706', '#dc2626', '#0891b2', '#db2777'];
+  let h = 0; for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return colors[h % colors.length];
+}
 
-// ---------- 登录 ----------
+// ========== 认证 ==========
+function setAuthMode(mode) {
+  state.authMode = mode;
+  $('tabLogin').classList.toggle('active', mode === 'login');
+  $('tabSignup').classList.toggle('active', mode === 'signup');
+  $('loginForm').classList.toggle('hidden', mode !== 'login');
+  $('signupForm').classList.toggle('hidden', mode !== 'signup');
+  $('resetForm').classList.add('hidden');
+  msg('authMsg', '');
+}
+function showReset() { state.authMode = 'reset'; $('loginForm').classList.add('hidden'); $('signupForm').classList.add('hidden'); $('resetForm').classList.remove('hidden'); msg('authMsg', ''); }
+
 async function restoreSession() {
   try {
     const { data: session, error } = await cloud.auth.getSession();
     if (error || !session || !session.session) return false;
     state.session = session;
     return true;
-  } catch (e) {
-    return false;
-  }
+  } catch (e) { return false; }
 }
 
-function startCountdown() {
-  clearCountdown();
-  state.countdown = 60;
-  const btn = $('sendCodeBtn');
+function startCountdown(btn) {
+  clearInterval(state.countdownTimer);
+  let n = 60;
   const tick = () => {
-    btn.disabled = true;
-    btn.textContent = state.countdown > 0 ? `${state.countdown}s 后重发` : '获取验证码';
-    if (state.countdown <= 0) {
-      clearCountdown();
-      btn.disabled = false;
-      return;
-    }
-    state.countdown -= 1;
+    btn.disabled = true; btn.textContent = n > 0 ? `${n}s 后重发` : '重新发送';
+    if (n <= 0) { clearInterval(state.countdownTimer); btn.disabled = false; return; }
+    n--;
   };
-  tick();
-  state.countdownTimer = setInterval(tick, 1000);
-}
-function clearCountdown() {
-  if (state.countdownTimer) clearInterval(state.countdownTimer);
-  state.countdownTimer = null;
+  tick(); state.countdownTimer = setInterval(tick, 1000);
 }
 
-async function sendCode() {
+async function doLogin() {
   const email = ($('loginEmail').value || '').trim();
-  showError('loginError', '');
-  showError('loginTip', '');
-  if (!EMAIL_RE.test(email)) {
-    showError('loginError', '请输入正确的邮箱地址');
-    return;
-  }
-  const btn = $('sendCodeBtn');
-  btn.disabled = true;
-  btn.textContent = '发送中...';
+  const password = $('loginPassword').value || '';
+  msg('authMsg', '');
+  if (!EMAIL_RE.test(email)) { msg('authMsg', '请输入正确的邮箱'); return; }
+  if (!password) { msg('authMsg', '请输入密码'); return; }
+  const btn = $('loginBtn'); btn.disabled = true; btn.textContent = '登录中...';
+  try {
+    const { data, error } = await cloud.auth.signInWithPassword({ email, password });
+    if (error) { msg('authMsg', '邮箱或密码错误'); btn.disabled = false; btn.textContent = '登录'; return; }
+    state.session = data; enterApp();
+  } catch (e) { msg('authMsg', '登录失败，请重试'); btn.disabled = false; btn.textContent = '登录'; }
+}
+
+async function sendSignupCode() {
+  const email = ($('signupEmail').value || '').trim();
+  msg('authMsg', '');
+  if (!EMAIL_RE.test(email)) { msg('authMsg', '请输入正确的邮箱'); return; }
+  const btn = $('sendCodeBtn'); btn.disabled = true; btn.textContent = '发送中...';
   try {
     const sent = await cloud.auth.sendOtp({ email });
-    if (sent.error) {
-      showError('loginError', sent.error.message || '验证码发送失败，请重试');
-      btn.disabled = false;
-      btn.textContent = '获取验证码';
-      return;
-    }
-    state.pendingOtp = {
-      email,
-      verificationId: sent.data.verificationId,
-      isExistingUser: sent.data.isExistingUser,
-    };
-    showError('loginTip', '验证码已发送，请查收邮件');
-    startCountdown();
-  } catch (e) {
-    showError('loginError', '验证码发送失败，请重试');
-    btn.disabled = false;
-    btn.textContent = '获取验证码';
-  }
+    if (sent.error) { msg('authMsg', sent.error.message || '验证码发送失败'); btn.disabled = false; btn.textContent = '获取验证码'; return; }
+    state.pendingOtp = { email, verificationId: sent.data.verificationId, isExistingUser: sent.data.isExistingUser };
+    msg('authMsg', '验证码已发送到邮箱，请查收（仅注册验证一次）', true);
+    startCountdown(btn);
+  } catch (e) { msg('authMsg', '验证码发送失败'); btn.disabled = false; btn.textContent = '获取验证码'; }
 }
 
-async function login() {
-  const email = ($('loginEmail').value || '').trim();
-  const code = ($('loginCode').value || '').trim();
-  showError('loginError', '');
-  if (!EMAIL_RE.test(email)) {
-    showError('loginError', '请输入正确的邮箱地址');
-    return;
-  }
-  if (!code) {
-    showError('loginError', '请输入邮箱收到的验证码');
-    return;
-  }
+async function doSignup() {
+  const email = ($('signupEmail').value || '').trim();
+  const code = ($('signupCode').value || '').trim();
+  const password = $('signupPassword').value || '';
+  const password2 = $('signupPassword2').value || '';
+  msg('authMsg', '');
+  if (!EMAIL_RE.test(email)) { msg('authMsg', '请输入正确的邮箱'); return; }
+  if (!code) { msg('authMsg', '请输入邮箱验证码'); return; }
+  if (password.length < 6) { msg('authMsg', '密码至少 6 位'); return; }
+  if (password !== password2) { msg('authMsg', '两次密码不一致'); return; }
   const pending = state.pendingOtp;
-  if (!pending || pending.email !== email) {
-    showError('loginError', '请先获取当前邮箱的验证码');
-    return;
-  }
-  const btn = $('loginBtn');
-  btn.disabled = true;
-  btn.textContent = '登录中...';
+  if (!pending || pending.email !== email) { msg('authMsg', '请先获取当前邮箱的验证码'); return; }
+  if (pending.isExistingUser) { msg('authMsg', '该邮箱已注册，请直接登录'); return; }
+  const btn = $('signupBtn'); btn.disabled = true; btn.textContent = '注册中...';
   try {
     const completed = await cloud.auth.verifyOtp({
-      email: pending.email,
-      verificationId: pending.verificationId,
-      isExistingUser: pending.isExistingUser,
-      token: code,
+      email: pending.email, verificationId: pending.verificationId,
+      isExistingUser: pending.isExistingUser, token: code, password,
     });
-    if (completed.error) {
-      showError('loginError', completed.error.message || '登录失败，请重试');
-      btn.disabled = false;
-      btn.textContent = '登录 / 注册';
-      return;
-    }
-    state.pendingOtp = null;
-    state.session = completed.data;
-    $('loginCode').value = '';
-    enterApp();
-  } catch (e) {
-    showError('loginError', '登录失败，请重试');
-    btn.disabled = false;
-    btn.textContent = '登录 / 注册';
-  }
+    if (completed.error) { msg('authMsg', completed.error.message || '注册失败'); btn.disabled = false; btn.textContent = '注册'; return; }
+    state.pendingOtp = null; state.session = completed.data; enterApp();
+  } catch (e) { msg('authMsg', '注册失败，请重试'); btn.disabled = false; btn.textContent = '注册'; }
+}
+
+async function sendResetCode() {
+  const email = ($('resetEmail').value || '').trim();
+  msg('authMsg', '');
+  if (!EMAIL_RE.test(email)) { msg('authMsg', '请输入正确的邮箱'); return; }
+  const btn = $('resetSendBtn'); btn.disabled = true; btn.textContent = '发送中...';
+  try {
+    const started = await cloud.auth.resetPasswordForEmail(email);
+    if (started.error) { msg('authMsg', started.error.message || '验证码发送失败'); btn.disabled = false; btn.textContent = '获取验证码'; return; }
+    state.resetPending = { email, updateUser: started.data.updateUser };
+    msg('authMsg', '验证码已发送', true);
+    startCountdown(btn);
+  } catch (e) { msg('authMsg', '验证码发送失败'); btn.disabled = false; btn.textContent = '获取验证码'; }
+}
+
+async function doReset() {
+  const code = ($('resetCode').value || '').trim();
+  const password = ($('resetPassword').value || '').trim();
+  msg('authMsg', '');
+  if (!code) { msg('authMsg', '请输入验证码'); return; }
+  if (password.length < 6) { msg('authMsg', '新密码至少 6 位'); return; }
+  if (!state.resetPending) { msg('authMsg', '请先获取验证码'); return; }
+  const btn = $('resetBtn'); btn.disabled = true; btn.textContent = '重置中...';
+  try {
+    const completed = await state.resetPending.updateUser({ nonce: code, password });
+    if (completed.error) { msg('authMsg', completed.error.message || '重置失败'); btn.disabled = false; btn.textContent = '重置密码'; return; }
+    state.resetPending = null;
+    msg('authMsg', '密码已重置，请登录', true);
+    setTimeout(() => setAuthMode('login'), 800);
+  } catch (e) { msg('authMsg', '重置失败，请重试'); btn.disabled = false; btn.textContent = '重置密码'; }
 }
 
 async function logout() {
   try { await cloud.auth.signOut(); } catch (e) { /* ignore */ }
-  state.session = null;
-  state.items = [];
-  state.messages = [];
-  $('mainView').classList.add('hidden');
-  $('loginView').classList.remove('hidden');
-  switchTab('inventory');
+  state.session = null; state.user = null; state.items = []; state.cats = [];
+  $('mainView').classList.add('hidden'); $('authView').classList.remove('hidden');
+  setAuthMode('login');
 }
 
 function enterApp() {
-  $('loginView').classList.add('hidden');
-  $('mainView').classList.remove('hidden');
-  const session = state.session && (state.session.session || state.session);
-  const user = (session && (session.user || session)) || {};
+  const s = state.session && (state.session.session || state.session);
+  const user = (s && (s.user || s)) || {};
+  state.user = user;
+  $('authView').classList.add('hidden'); $('mainView').classList.remove('hidden');
   $('userName').textContent = user.name || user.email || '';
-  loadItems();
-  loadModels();
+  $('avatar').textContent = (user.name || user.email || 'U').charAt(0).toUpperCase();
+  loadCats(); loadItems(); loadModels();
 }
 
-// ---------- 库存 CRUD ----------
+// ========== 数据加载 ==========
 async function loadItems() {
-  showError('inventoryError', '');
   try {
-    const { data, error } = await cloud.database
-      .from('inventory_items')
-      .select('*')
-      .order('updated_at', { ascending: false });
-    if (error) {
-      showError('inventoryError', error.message || '加载失败，请重试');
-      return;
-    }
+    const { data, error } = await cloud.database.from('inventory_items').select('*').order('updated_at', { ascending: false });
+    if (error) { console.warn('loadItems', error.message); return; }
     state.items = (data || []).map(fromRow);
-    renderItems();
-  } catch (e) {
-    showError('inventoryError', '加载失败，请重试');
-  }
+    renderAll();
+  } catch (e) { console.warn(e); }
+}
+async function loadCats() {
+  try {
+    const { data, error } = await cloud.database.from('categories').select('*').order('sort_order', { ascending: true });
+    if (error) { console.warn('loadCats', error.message); return; }
+    state.cats = data || [];
+    renderCatNav(); renderCatTable(); fillCatSelect();
+  } catch (e) { console.warn(e); }
 }
 
-function renderItems() {
-  const keyword = state.keyword.trim().toLowerCase();
-  const filtered = state.items.filter((item) => {
-    if (state.filterLow && !item.isLow) return false;
-    if (!keyword) return true;
-    return (item.name + ' ' + item.location + ' ' + item.note).toLowerCase().includes(keyword);
-  });
+function renderCatNav() {
+  const counts = {};
+  state.items.forEach((i) => { counts[i.category] = (counts[i.category] || 0) + 1; });
+  $('catNav').innerHTML = state.cats.map((c) => `
+    <button class="cat-item ${state.activeCat === c.name ? 'active' : ''}" data-cat="${esc(c.name)}" type="button">
+      <span class="cat-dot" style="background:${catColor(c.name)}"></span><span>${esc(c.name)}</span>
+      <span class="nav-count">${counts[c.name] || 0}</span>
+    </button>`).join('');
+  $('catNav').querySelectorAll('.cat-item').forEach((el) => el.addEventListener('click', () => {
+    state.activeCat = state.activeCat === el.dataset.cat ? null : el.dataset.cat;
+    renderCatNav(); renderItems(); updatePageHead();
+  }));
+}
+function fillCatSelect() {
+  const sel = $('fCategory');
+  const names = state.cats.map((c) => c.name);
+  if (!names.includes('未分类')) names.push('未分类');
+  sel.innerHTML = names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+}
+function updatePageHead() {
+  const c = state.activeCat;
+  $('pageTitle').textContent = c || '全部物料';
+  $('pageDesc').textContent = c ? '当前分区的物料清单与状态' : '按区域分类管理库存、校验日期与有效期';
+}
+
+// ========== 物料渲染 ==========
+function statusOf(item) {
+  if (item.isExpired) return { key: 'exp', label: '已过期', cls: 'red' };
+  if (item.isLow) return { key: 'low', label: '库存偏低', cls: 'red' };
+  if (item.isExpiring) return { key: 'exp', label: '即将过期', cls: 'amber' };
+  if (item.isVerifyDue) return { key: 'verify', label: '待校验', cls: 'purple' };
+  return { key: 'normal', label: '正常', cls: 'green' };
+}
+function renderAll() { renderStats(); renderItems(); renderAlerts(); updateBell(); }
+function renderStats() {
   $('statTotal').textContent = state.items.length;
+  $('navAllCount').textContent = state.items.length;
   $('statLow').textContent = state.items.filter((i) => i.isLow).length;
-  $('inventoryEmpty').classList.toggle('hidden', filtered.length > 0);
-  $('inventoryList').innerHTML = filtered.map((item) => {
-    const meta = [];
-    if (item.threshold) meta.push(`阈值 ${item.threshold}${item.unit}`);
-    if (item.location) meta.push(`位置 ${esc(item.location)}`);
-    if (item.note) meta.push(`备注 ${esc(item.note)}`);
-    meta.push(`更新 ${formatTime(item.updatedAt)}`);
-    return `<div class="item-card ${item.isLow ? 'is-low' : ''}" data-id="${item.id}">
-      <div class="item-top">
-        <span class="item-name">${esc(item.name)}</span>
-        <span class="item-qty ${item.isLow ? 'low' : ''}">${item.quantity}${esc(item.unit)}</span>
-      </div>
-      <div class="item-meta">
-        <span class="item-badge ${item.isLow ? '' : 'ok'}">${item.isLow ? '库存偏低' : '正常'}</span>
-        ${meta.map((m) => `<span>${m}</span>`).join('')}
-      </div>
+  $('statExp').textContent = state.items.filter((i) => i.isExpiring).length;
+  $('statVerify').textContent = state.items.filter((i) => i.isVerifyDue).length;
+}
+function filteredItems() {
+  const kw = state.keyword.trim().toLowerCase();
+  let list = state.items.filter((i) => {
+    if (state.activeCat && i.category !== state.activeCat) return false;
+    if (state.statusFilter !== 'all' && statusOf(i).key !== state.statusFilter) return false;
+    if (!kw) return true;
+    return [i.name, i.spec, i.location, i.note, i.supplier, i.category].join(' ').toLowerCase().includes(kw);
+  });
+  if (state.sortBy === 'name') list = list.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+  else if (state.sortBy === 'qty') list = list.slice().sort((a, b) => a.quantity - b.quantity);
+  else if (state.sortBy === 'expiry') list = list.slice().sort((a, b) => (a.expDays == null ? 1e9 : a.expDays) - (b.expDays == null ? 1e9 : b.expDays));
+  return list;
+}
+function renderItems() {
+  const list = filteredItems();
+  const area = $('itemArea');
+  if (!list.length) { area.innerHTML = '<div class="empty"><div class="empty-icon">📦</div><div>没有匹配的物料</div></div>'; return; }
+  if (state.activeCat) {
+    area.innerHTML = `<div class="cat-section">${itemGrid(list)}</div>`;
+    return;
+  }
+  const groups = {};
+  list.forEach((i) => { (groups[i.category] = groups[i.category] || []).push(i); });
+  const order = state.cats.map((c) => c.name);
+  const names = Object.keys(groups).sort((a, b) => {
+    const ia = order.indexOf(a), ib = order.indexOf(b);
+    return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib);
+  });
+  area.innerHTML = names.map((name) => {
+    const cat = state.cats.find((c) => c.name === name);
+    return `<div class="cat-section">
+      <div class="cat-head"><span class="cat-dot" style="background:${catColor(name)}"></span><h2>${esc(name)}</h2><span class="badge">${groups[name].length} 项</span>
+      ${cat && cat.note ? `<span class="cat-note">${esc(cat.note)}</span>` : ''}</div>
+      ${itemGrid(groups[name])}
     </div>`;
   }).join('');
 }
-
-function formatTime(value) {
-  if (!value) return '-';
-  const d = new Date(value);
-  if (isNaN(d.getTime())) return '-';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function itemGrid(list) {
+  return `<div class="grid">${list.map((i) => {
+    const st = statusOf(i);
+    const border = i.isLow ? 'alert-low' : (i.isExpired || i.isExpiring) ? 'alert-exp' : i.isVerifyDue ? 'alert-verify' : '';
+    const tags = [`<span class="tag ${st.cls}">${st.label}</span>`, `<span class="tag blue">${esc(i.category)}</span>`];
+    if (i.spec) tags.push(`<span class="tag">${esc(i.spec)}</span>`);
+    const meta = [];
+    if (i.threshold) meta.push(['告警阈值', `${i.threshold}${i.unit}`]);
+    if (i.location) meta.push(['存放位置', i.location]);
+    meta.push(['校验日期', i.verifyDate || '未设置', i.isVerifyDue ? 'warn' : '']);
+    meta.push(['有效期至', i.expiryDate || '未设置', i.isExpired ? 'danger' : i.isExpiring ? 'warn' : '']);
+    if (i.supplier) meta.push(['供应商', i.supplier]);
+    meta.push(['最近更新', fmtTime(i.updatedAt)]);
+    return `<div class="item ${border}" data-id="${i.id}">
+      <div class="item-head"><span class="item-name">${esc(i.name)}</span><span class="item-qty ${i.isLow ? 'low' : ''}">${i.quantity}<small style="font-size:12px;font-weight:400"> ${esc(i.unit)}</small></span></div>
+      <div class="tags">${tags.join('')}</div>
+      <div class="item-meta">${meta.map(([k, v, c]) => `<span class="meta-k">${k}</span><span class="meta-v ${c || ''}">${esc(v)}</span>`).join('')}</div>
+      ${i.note ? `<div class="item-note">${esc(i.note)}</div>` : ''}
+    </div>`;
+  }).join('')}</div>`;
 }
 
-function openEditor(item) {
-  state.editingId = item ? item.id : null;
-  $('editorTitle').textContent = item ? '编辑库存' : '新增库存';
-  $('fName').value = item ? item.name : '';
-  $('fQuantity').value = item ? String(item.quantity) : '';
-  $('fThreshold').value = item ? String(item.threshold) : '';
-  $('fUnit').value = item ? item.unit : '';
-  $('fLocation').value = item ? item.location : '';
-  $('fNote').value = item ? item.note : '';
-  $('deleteBtn').classList.toggle('hidden', !item);
-  showError('formError', '');
-  $('editorModal').classList.remove('hidden');
+// ========== 告警中心 ==========
+function allAlerts() {
+  const out = [];
+  state.items.forEach((i) => {
+    if (i.isLow) out.push({ type: 'low', item: i, text: `库存 ${i.quantity}${i.unit}，阈值 ${i.threshold}${i.unit}`, order: 0 });
+    if (i.isExpired) out.push({ type: 'exp', item: i, text: `已过期 ${Math.abs(i.expDays)} 天`, order: 1 });
+    else if (i.isExpiring) out.push({ type: 'exp', item: i, text: `${i.expDays === 0 ? '今天到期' : `${i.expDays} 天后到期`}（${i.expiryDate}）`, order: 2 });
+    if (i.isVerifyDue && !i.isExpired) out.push({ type: 'ver', item: i, text: `校验日期 ${i.verifyDate}${i.verDays < 0 ? '（已超期）' : `（${i.verDays === 0 ? '今天' : i.verDays + ' 天后'}）`}`, order: 3 });
+  });
+  return out.sort((a, b) => a.order - b.order);
 }
-function closeEditor() {
-  $('editorModal').classList.add('hidden');
-  state.editingId = null;
+function renderAlerts() {
+  const alerts = allAlerts();
+  const low = alerts.filter((a) => a.type === 'low').length;
+  const exp = alerts.filter((a) => a.type === 'exp').length;
+  const ver = alerts.filter((a) => a.type === 'ver').length;
+  $('alertLowN').textContent = low; $('alertExpN').textContent = exp; $('alertVerN').textContent = ver;
+  const iconMap = { low: '📉', exp: '⏳', ver: '🔍' };
+  const labelMap = { low: '库存偏低', exp: '有效期预警', ver: '校验提醒' };
+  $('alertList').innerHTML = alerts.length ? alerts.map((a) => `
+    <div class="alert-row">
+      <div class="alert-icon ${a.type}">${iconMap[a.type]}</div>
+      <div class="alert-main"><div class="alert-name">${esc(a.item.name)} <span class="tag">${esc(a.item.category)}</span></div><div class="alert-desc">${labelMap[a.type]} · ${esc(a.text)}</div></div>
+      <div class="alert-time">${fmtTime(a.item.updatedAt)}</div>
+    </div>`).join('') : '<div class="empty"><div class="empty-icon">✅</div><div>当前没有告警，一切正常</div></div>';
+}
+function updateBell() {
+  const n = allAlerts().length;
+  const dot = $('bellDot');
+  dot.textContent = n > 99 ? '99+' : n;
+  dot.classList.toggle('hidden', n === 0);
 }
 
-function readForm() {
-  return {
-    name: ($('fName').value || '').trim(),
-    quantity: num($('fQuantity').value),
-    threshold: num($('fThreshold').value),
-    unit: ($('fUnit').value || '').trim(),
-    location: ($('fLocation').value || '').trim(),
-    note: ($('fNote').value || '').trim(),
-  };
+// ========== 分区管理 ==========
+function renderCatTable() {
+  $('catTable').innerHTML = state.cats.map((c) => `
+    <div class="cat-row" data-id="${c.id}">
+      <span class="cat-dot" style="background:${catColor(c.name)}"></span>
+      <span class="cat-row-name">${esc(c.name)}</span>
+      <span class="cat-row-note">${esc(c.note) || '—'}</span>
+      <span class="cat-row-owner">${esc(c.owner) || '未指定'}</span>
+      <button class="btn btn-ghost edit-cat" type="button">编辑</button>
+    </div>`).join('') || '<div class="empty">暂无分区</div>';
+  $('catTable').querySelectorAll('.edit-cat').forEach((btn) => btn.addEventListener('click', () => {
+    const id = btn.closest('.cat-row').dataset.id;
+    const c = state.cats.find((x) => String(x.id) === String(id));
+    if (!c) return;
+    state.editingCatId = c.id;
+    $('catModalTitle').textContent = '编辑分区';
+    $('cName').value = c.name; $('cOwner').value = c.owner || ''; $('cNote').value = c.note || '';
+    $('deleteCatBtn').classList.remove('hidden'); msg('catFormMsg', '');
+    $('catModal').classList.remove('hidden');
+  }));
 }
-
-async function saveItem() {
-  const form = readForm();
-  if (!form.name) {
-    showError('formError', '请填写物料名称');
-    return;
-  }
-  const session = state.session && (state.session.session || state.session);
-  const user = (session && (session.user || session)) || {};
-  const row = {
-    name: form.name,
-    quantity: form.quantity,
-    threshold: form.threshold,
-    unit: form.unit,
-    location: form.location,
-    note: form.note,
-    updated_by: user.name || user.email || '',
-  };
-  const btn = $('saveBtn');
-  btn.disabled = true;
-  btn.textContent = '保存中...';
+async function saveCat() {
+  const name = ($('cName').value || '').trim();
+  if (!name) { msg('catFormMsg', '请填写分区名称'); return; }
+  const payload = { name, owner: ($('cOwner').value || '').trim(), note: ($('cNote').value || '').trim() };
+  const btn = $('saveCatBtn'); btn.disabled = true;
   try {
     let result;
-    if (state.editingId) {
-      result = await cloud.database.from('inventory_items').update(row).eq('id', state.editingId).select();
-    } else {
-      result = await cloud.database.from('inventory_items').insert(row).select();
-    }
-    if (result.error) {
-      showError('formError', result.error.message || '保存失败，请重试');
-      btn.disabled = false;
-      btn.textContent = '保存';
-      return;
-    }
-    const saved = Array.isArray(result.data) ? result.data[0] : null;
-    closeEditor();
-    await loadItems();
-    if (saved && num(saved.quantity) <= num(saved.threshold)) {
-      await logAlert({
-        itemId: saved.id,
-        itemName: saved.name,
-        quantity: num(saved.quantity),
-        threshold: num(saved.threshold),
-        channel: 'manual',
-      });
-    }
-  } catch (e) {
-    showError('formError', '保存失败，请重试');
-    btn.disabled = false;
-    btn.textContent = '保存';
-  }
+    if (state.editingCatId) result = await cloud.database.from('categories').update(payload).eq('id', state.editingCatId).select();
+    else result = await cloud.database.from('categories').insert({ ...payload, sort_order: state.cats.length + 1 }).select();
+    if (result.error) { msg('catFormMsg', result.error.message || '保存失败'); btn.disabled = false; return; }
+    $('catModal').classList.add('hidden'); state.editingCatId = null;
+    await loadCats();
+  } catch (e) { msg('catFormMsg', '保存失败'); btn.disabled = false; }
   btn.disabled = false;
-  btn.textContent = '保存';
+}
+async function deleteCat() {
+  if (!state.editingCatId) return;
+  if (!window.confirm('删除分区后，该分区下的物料会归为「未分类」，确定删除吗？')) return;
+  try {
+    const cat = state.cats.find((c) => c.id === state.editingCatId);
+    await cloud.database.from('inventory_items').update({ category: '未分类' }).eq('category', cat.name);
+    const r = await cloud.database.from('categories').delete().eq('id', state.editingCatId).select();
+    if (r.error) { window.alert('删除失败：' + r.error.message); return; }
+    $('catModal').classList.add('hidden'); state.editingCatId = null;
+    await loadCats(); await loadItems();
+  } catch (e) { window.alert('删除失败'); }
 }
 
+// ========== 物料编辑 ==========
+function openItemModal(item) {
+  state.editingId = item ? item.id : null;
+  $('itemModalTitle').textContent = item ? '编辑物料' : '新增物料';
+  $('fName').value = item ? item.name : '';
+  $('fCategory').value = item ? item.category : (state.activeCat || (state.cats[0] && state.cats[0].name) || '未分类');
+  $('fSpec').value = item ? item.spec : '';
+  $('fQuantity').value = item ? String(item.quantity) : '';
+  $('fThreshold').value = item ? String(item.threshold) : '';
+  $('fUnit').value = item ? item.unit : 'pcs';
+  $('fSupplier').value = item ? item.supplier : '';
+  $('fLocation').value = item ? item.location : '';
+  $('fVerify').value = item ? item.verifyDate : '';
+  $('fExpiry').value = item ? item.expiryDate : '';
+  $('fNote').value = item ? item.note : '';
+  $('deleteItemBtn').classList.toggle('hidden', !item);
+  msg('itemFormMsg', '');
+  $('itemModal').classList.remove('hidden');
+}
+async function saveItem() {
+  const name = ($('fName').value || '').trim();
+  if (!name) { msg('itemFormMsg', '请填写物料名称'); return; }
+  const row = {
+    name, category: $('fCategory').value || '未分类', spec: ($('fSpec').value || '').trim(),
+    quantity: num($('fQuantity').value), threshold: num($('fThreshold').value), unit: ($('fUnit').value || '').trim(),
+    supplier: ($('fSupplier').value || '').trim(), location: ($('fLocation').value || '').trim(),
+    verify_date: $('fVerify').value || null, expiry_date: $('fExpiry').value || null,
+    note: ($('fNote').value || '').trim(), updated_by: state.user.name || state.user.email || '',
+  };
+  const btn = $('saveItemBtn'); btn.disabled = true; btn.textContent = '保存中...';
+  try {
+    let result;
+    if (state.editingId) result = await cloud.database.from('inventory_items').update(row).eq('id', state.editingId).select();
+    else result = await cloud.database.from('inventory_items').insert(row).select();
+    if (result.error) { msg('itemFormMsg', result.error.message || '保存失败'); btn.disabled = false; btn.textContent = '保存'; return; }
+    const saved = Array.isArray(result.data) ? result.data[0] : null;
+    $('itemModal').classList.add('hidden'); state.editingId = null;
+    await loadItems();
+    if (saved) await logAlert(saved);
+  } catch (e) { msg('itemFormMsg', '保存失败'); }
+  btn.disabled = false; btn.textContent = '保存';
+}
 async function deleteItem() {
   if (!state.editingId) return;
-  if (!window.confirm('删除后无法恢复，确定删除这条库存记录吗？')) return;
+  if (!window.confirm('删除后无法恢复，确定删除这条物料吗？')) return;
   try {
-    const result = await cloud.database.from('inventory_items').delete().eq('id', state.editingId).select();
-    if (result.error) {
-      window.alert('删除失败：' + (result.error.message || '请重试'));
-      return;
-    }
-    closeEditor();
+    const r = await cloud.database.from('inventory_items').delete().eq('id', state.editingId).select();
+    if (r.error) { window.alert('删除失败：' + r.error.message); return; }
+    $('itemModal').classList.add('hidden'); state.editingId = null;
     await loadItems();
-  } catch (e) {
-    window.alert('删除失败，请重试');
+  } catch (e) { window.alert('删除失败'); }
+}
+async function logAlert(row) {
+  const i = fromRow(row);
+  const logs = [];
+  if (i.isLow) logs.push({ item_id: i.id, item_name: i.name, quantity: i.quantity, threshold: i.threshold, alert_type: 'low_stock', channel: 'system' });
+  if (i.isExpired || i.isExpiring) logs.push({ item_id: i.id, item_name: i.name, quantity: i.expDays, threshold: WARN_DAYS, alert_type: 'expiry', channel: 'system' });
+  if (i.isVerifyDue && !i.isExpired) logs.push({ item_id: i.id, item_name: i.name, quantity: i.verDays, threshold: WARN_DAYS, alert_type: 'verify', channel: 'system' });
+  for (const log of logs) {
+    try { await cloud.database.from('alert_logs').insert(log); } catch (e) { /* ignore */ }
   }
 }
 
-async function logAlert(payload) {
-  try {
-    await cloud.database.from('alert_logs').insert({
-      item_id: payload.itemId,
-      item_name: payload.itemName,
-      quantity: payload.quantity,
-      threshold: payload.threshold,
-      channel: payload.channel || 'manual',
-    });
-  } catch (e) { /* 告警记录失败不影响主流程 */ }
-}
-
-// ---------- 告警记录 ----------
-async function loadAlerts() {
-  $('alertEmpty').classList.add('hidden');
-  try {
-    const { data, error } = await cloud.database
-      .from('alert_logs')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(100);
-    if (error) {
-      $('alertList').innerHTML = `<p class="error-text">加载失败：${esc(error.message)}</p>`;
-      return;
-    }
-    const rows = data || [];
-    $('alertEmpty').classList.toggle('hidden', rows.length > 0);
-    $('alertList').innerHTML = rows.map((row) => `
-      <div class="alert-card">
-        <div class="alert-name">${esc(row.item_name || '未知物料')}</div>
-        <div class="alert-detail">数量 ${num(row.quantity)} / 阈值 ${num(row.threshold)} · ${formatTime(row.created_at)} · ${esc(row.channel || '')}</div>
-      </div>`).join('');
-  } catch (e) {
-    $('alertList').innerHTML = '<p class="error-text">加载失败，请重试</p>';
-  }
-}
-
-// ---------- 对话问答 ----------
+// ========== 对话 ==========
 async function loadModels() {
   try {
     const models = await cloud.llm.models.list();
@@ -670,198 +858,132 @@ async function loadModels() {
     state.models = usable;
     const preferred = usable.find((m) => m.id === 'auto') || usable[0];
     state.modelId = preferred ? preferred.id : '';
-    $('modelBtn').textContent = `模型：${preferred ? (preferred.name || preferred.id) : '未选择'} ▾`;
-  } catch (e) {
-    state.models = [];
-    state.modelId = '';
-    $('modelBtn').textContent = '模型：未选择 ▾';
-  }
+    $('modelSel').innerHTML = usable.map((m) => `<option value="${esc(m.id)}" ${m.id === state.modelId ? 'selected' : ''}>${esc(m.name || m.id)}</option>`).join('');
+  } catch (e) { $('modelSel').innerHTML = '<option>无可用模型</option>'; }
 }
-
-function renderModels() {
-  $('modelPicker').innerHTML = state.models.map((m) =>
-    `<button class="model-option" data-id="${esc(m.id)}" data-name="${esc(m.name || m.id)}" type="button">${esc(m.name || m.id)}</button>`
-  ).join('') || '<div class="empty-text">没有可用模型</div>';
-}
-
-function formatInventoryContext(items) {
+function inventoryContext(items) {
   if (!items.length) return '当前库存系统里没有任何物料记录。';
-  const lines = items.slice(0, MAX_CONTEXT_ITEMS).map((item, index) => {
-    const status = item.isLow ? '低于阈值' : '正常';
-    const parts = [
-      `${index + 1}. ${item.name}`,
-      `数量=${item.quantity}${item.unit}`,
-      `阈值=${item.threshold}${item.unit}`,
-    ];
-    if (item.location) parts.push(`位置=${item.location}`);
-    if (item.note) parts.push(`备注=${item.note}`);
-    parts.push(`状态=${status}`);
-    return parts.join('，');
+  const lines = items.slice(0, MAX_CONTEXT_ITEMS).map((i, n) => {
+    const p = [`${n + 1}. ${i.name}`, `分区=${i.category}`, `数量=${i.quantity}${i.unit}`, `阈值=${i.threshold}${i.unit}`];
+    if (i.spec) p.push(`规格=${i.spec}`);
+    if (i.location) p.push(`位置=${i.location}`);
+    if (i.supplier) p.push(`供应商=${i.supplier}`);
+    if (i.verifyDate) p.push(`校验日期=${i.verifyDate}${i.isVerifyDue ? '(需关注)' : ''}`);
+    if (i.expiryDate) p.push(`有效期=${i.expiryDate}${i.isExpired ? '(已过期)' : i.isExpiring ? '(即将过期)' : ''}`);
+    if (i.note) p.push(`备注=${i.note}`);
+    p.push(`状态=${statusOf(i).label}`);
+    return p.join('，');
   });
-  let text = `当前库存记录共 ${items.length} 条：\n${lines.join('\n')}`;
-  if (items.length > MAX_CONTEXT_ITEMS) text += `\n（仅显示前 ${MAX_CONTEXT_ITEMS} 条，其余未纳入）`;
-  return text;
+  let t = `当前库存共 ${items.length} 条：\n${lines.join('\n')}`;
+  if (items.length > MAX_CONTEXT_ITEMS) t += `\n（仅显示前 ${MAX_CONTEXT_ITEMS} 条）`;
+  return t;
 }
-
-const SYSTEM_PROMPT = '你是库存管理助手，只根据下面提供的库存数据回答问题。规则：1) 只使用数据中出现的物料和数量，不要编造；2) 用户问某个物料时，回答它的数量、阈值、位置，并判断是否低于阈值；3) 用户问"哪些偏低"时，列出所有数量小于等于阈值的物料；4) 用户问汇总时，给出总数、低库存数量，并简要列出偏低的物料；5) 回答简洁，用中文，不要把原始数据整表重复输出；6) 如果数据里没有用户问的物料，明确说"库存记录中没有这个物料"，不要猜测。';
-
-function appendMessage(role, content) {
-  state.messages.push({ role, content });
-  const box = $('chatMessages');
+const SYSTEM_PROMPT = '你是库存管理助手，只根据提供的库存数据回答，不要编造。规则：1) 问某物料时回答数量、阈值、分区、位置、校验日期、有效期并判断状态；2) 问偏低/临期/待校验时列出对应物料；3) 问汇总时给出总数、各分区数量、偏低和临期数量；4) 回答简洁，用中文，不整表重复输出；5) 数据里没有的物料明确说"库存记录中没有这个物料"。';
+function appendMsg(role, content) {
+  const box = $('chatBox');
+  const hint = box.querySelector('.chat-hint'); if (hint) hint.remove();
   const el = document.createElement('div');
   el.className = `msg ${role}`;
-  el.innerHTML = `<div class="msg-bubble">${esc(content)}</div>`;
-  box.appendChild(el);
-  box.scrollTop = box.scrollHeight;
-  return el;
+  if (role === 'assistant') el.innerHTML = `<div class="msg-avatar">AI</div><div class="msg-bubble"></div>`;
+  else el.innerHTML = `<div class="msg-bubble"></div>`;
+  el.querySelector('.msg-bubble').textContent = content;
+  box.appendChild(el); box.scrollTop = box.scrollHeight;
+  return el.querySelector('.msg-bubble');
 }
-
-function llmErrorText(error) {
-  const code = error && error.error && error.error.code;
+function llmErr(e) {
+  const code = e && e.error && e.error.code;
   if (code === 'quota_rate_limited') return '请求太频繁，请稍后再试';
-  if (typeof code === 'string' && code.indexOf('quota_') === 0) return '模型额度已用完，请稍后再试';
-  if (typeof code === 'string' && (code.indexOf('auth_') === 0 || code.indexOf('request_') === 0)) return '模型请求配置有误，请稍后再试';
-  if (typeof code === 'string' && (code.indexOf('gateway_') === 0 || code.indexOf('model_') === 0)) return '模型服务暂时不可用，请重试';
-  return (error && error.error && error.error.message) || '请求失败，请重试';
+  if (typeof code === 'string' && code.startsWith('quota_')) return '模型额度已用完';
+  if (typeof code === 'string' && (code.startsWith('auth_') || code.startsWith('request_'))) return '模型配置有误，请稍后再试';
+  return (e && e.error && e.error.message) || '请求失败，请重试';
 }
-
 async function sendChat() {
   if (state.controller) return;
-  const question = ($('chatInput').value || '').trim();
-  if (!question) return;
-  if (!state.modelId) {
-    showError('chatError', '没有可用模型，请稍后再试');
-    return;
-  }
-  $('chatInput').value = '';
-  const hint = $('chatMessages').querySelector('.chat-hint');
-  if (hint) hint.remove();
-  showError('chatError', '');
-  appendMessage('user', question);
-  const answerEl = appendMessage('assistant', '');
-
+  const q = ($('chatInput').value || '').trim();
+  if (!q) return;
+  if (!state.modelId) { msg('chatMsg', '没有可用模型'); return; }
+  $('chatInput').value = ''; msg('chatMsg', '');
+  appendMsg('user', q); const bubble = appendMsg('assistant', '');
   state.controller = new AbortController();
-  $('chatSendBtn').classList.add('hidden');
-  $('chatStopBtn').classList.remove('hidden');
-
-  // 每次提问都重新拉一次实时库存，保证 AI 看到最新数据
-  let inventoryText = '';
+  $('chatSend').classList.add('hidden'); $('chatStop').classList.remove('hidden');
+  let ctx = '';
   try {
     const { data, error } = await cloud.database.from('inventory_items').select('*').order('updated_at', { ascending: false });
-    inventoryText = error ? '（库存数据读取失败，无法提供库存信息）' : formatInventoryContext((data || []).map(fromRow));
-  } catch (e) {
-    inventoryText = '（库存数据读取失败，无法提供库存信息）';
-  }
-  const systemContent = SYSTEM_PROMPT + '\n\n以下是当前库存数据：\n' + inventoryText;
-
+    ctx = error ? '（库存数据读取失败）' : inventoryContext((data || []).map(fromRow));
+  } catch (e) { ctx = '（库存数据读取失败）'; }
   let answer = '';
   try {
     for await (const chunk of cloud.llm.chat.completions.create({
       model: state.modelId,
-      messages: [
-        { role: 'system', content: systemContent },
-        { role: 'user', content: question },
-      ],
-      stream: true,
-      signal: state.controller.signal,
+      messages: [{ role: 'system', content: SYSTEM_PROMPT + '\n\n以下是当前库存数据：\n' + ctx }, { role: 'user', content: q }],
+      stream: true, signal: state.controller.signal,
     })) {
-      const delta = chunk.choices && chunk.choices[0] && chunk.choices[0].delta;
-      if (delta && delta.content) {
-        answer += delta.content;
-        answerEl.querySelector('.msg-bubble').textContent = answer;
-        const box = $('chatMessages');
-        box.scrollTop = box.scrollHeight;
-      }
+      const d = chunk.choices && chunk.choices[0] && chunk.choices[0].delta;
+      if (d && d.content) { answer += d.content; bubble.textContent = answer; $('chatBox').scrollTop = $('chatBox').scrollHeight; }
     }
-  } catch (e) {
-    if (e && e.name === 'AbortError') {
-      // 用户主动停止，保留已生成文本
-    } else {
-      showError('chatError', llmErrorText(e));
-    }
-  } finally {
-    state.controller = null;
-    $('chatSendBtn').classList.remove('hidden');
-    $('chatStopBtn').classList.add('hidden');
-  }
+  } catch (e) { if (!(e && e.name === 'AbortError')) msg('chatMsg', llmErr(e)); }
+  finally { state.controller = null; $('chatSend').classList.remove('hidden'); $('chatStop').classList.add('hidden'); }
 }
 
-function stopChat() {
-  if (state.controller) state.controller.abort();
+// ========== 视图切换 ==========
+function switchView(view) {
+  state.view = view;
+  document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  ['inventory', 'alerts', 'chat', 'categories'].forEach((v) => $('view' + v.charAt(0).toUpperCase() + v.slice(1)).classList.toggle('hidden', v !== view));
+  if (view === 'alerts') renderAlerts();
 }
 
-// ---------- 页面切换 ----------
-function switchTab(tab) {
-  document.querySelectorAll('.tab').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
-  $('tabInventory').classList.toggle('hidden', tab !== 'inventory');
-  $('tabChat').classList.toggle('hidden', tab !== 'chat');
-  $('tabAlerts').classList.toggle('hidden', tab !== 'alerts');
-  if (tab === 'alerts') loadAlerts();
-}
-
-// ---------- 事件绑定 ----------
+// ========== 事件 ==========
 function bindEvents() {
-  $('sendCodeBtn').addEventListener('click', sendCode);
-  $('loginBtn').addEventListener('click', login);
-  $('loginCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+  $('tabLogin').addEventListener('click', () => setAuthMode('login'));
+  $('tabSignup').addEventListener('click', () => setAuthMode('signup'));
+  $('forgotBtn').addEventListener('click', showReset);
+  $('resetBackBtn').addEventListener('click', () => setAuthMode('login'));
+  $('loginBtn').addEventListener('click', doLogin);
+  $('signupBtn').addEventListener('click', doSignup);
+  $('sendCodeBtn').addEventListener('click', sendSignupCode);
+  $('resetSendBtn').addEventListener('click', sendResetCode);
+  $('resetBtn').addEventListener('click', doReset);
+  ['loginPassword', 'signupPassword2'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { id === 'loginPassword' ? doLogin() : doSignup(); } }));
   $('logoutBtn').addEventListener('click', logout);
 
-  document.querySelectorAll('.tab').forEach((btn) => {
-    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-  });
+  document.querySelectorAll('.nav-item').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+  $('bellBtn').addEventListener('click', () => switchView('alerts'));
+  $('searchInput').addEventListener('input', (e) => { state.keyword = e.target.value; renderItems(); });
+  $('statusFilter').addEventListener('change', (e) => { state.statusFilter = e.target.value; renderItems(); });
+  $('sortBy').addEventListener('change', (e) => { state.sortBy = e.target.value; renderItems(); });
 
-  $('searchInput').addEventListener('input', (e) => {
-    state.keyword = e.target.value || '';
-    renderItems();
-  });
-  $('filterLowBtn').addEventListener('click', () => {
-    state.filterLow = !state.filterLow;
-    $('filterLowBtn').classList.toggle('active', state.filterLow);
-    renderItems();
-  });
-  $('addBtn').addEventListener('click', () => openEditor(null));
-  $('inventoryList').addEventListener('click', (e) => {
-    const card = e.target.closest('.item-card');
-    if (!card) return;
+  $('addBtn').addEventListener('click', () => openItemModal(null));
+  $('itemArea').addEventListener('click', (e) => {
+    const card = e.target.closest('.item'); if (!card) return;
     const item = state.items.find((i) => String(i.id) === String(card.dataset.id));
-    if (item) openEditor(item);
+    if (item) openItemModal(item);
   });
+  $('saveItemBtn').addEventListener('click', saveItem);
+  $('deleteItemBtn').addEventListener('click', deleteItem);
+  document.querySelectorAll('[data-close="item"]').forEach((el) => el.addEventListener('click', () => { $('itemModal').classList.add('hidden'); state.editingId = null; }));
 
-  $('saveBtn').addEventListener('click', saveItem);
-  $('deleteBtn').addEventListener('click', deleteItem);
-  $('cancelBtn').addEventListener('click', closeEditor);
-  document.querySelectorAll('[data-close]').forEach((el) => el.addEventListener('click', closeEditor));
+  $('addCatBtn').addEventListener('click', () => {
+    state.editingCatId = null; $('catModalTitle').textContent = '新增分区';
+    $('cName').value = ''; $('cOwner').value = ''; $('cNote').value = '';
+    $('deleteCatBtn').classList.add('hidden'); msg('catFormMsg', '');
+    $('catModal').classList.remove('hidden');
+  });
+  $('saveCatBtn').addEventListener('click', saveCat);
+  $('deleteCatBtn').addEventListener('click', deleteCat);
+  document.querySelectorAll('[data-close="cat"]').forEach((el) => el.addEventListener('click', () => { $('catModal').classList.add('hidden'); state.editingCatId = null; }));
 
-  $('modelBtn').addEventListener('click', () => {
-    renderModels();
-    $('modelPicker').classList.toggle('hidden');
-  });
-  $('modelPicker').addEventListener('click', (e) => {
-    const opt = e.target.closest('.model-option');
-    if (!opt) return;
-    state.modelId = opt.dataset.id;
-    $('modelBtn').textContent = `模型：${opt.dataset.name} ▾`;
-    $('modelPicker').classList.add('hidden');
-  });
-  document.querySelectorAll('.hint-chip').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      $('chatInput').value = chip.dataset.q;
-      sendChat();
-    });
-  });
-  $('chatSendBtn').addEventListener('click', sendChat);
-  $('chatStopBtn').addEventListener('click', stopChat);
+  $('modelSel').addEventListener('change', (e) => { state.modelId = e.target.value; });
+  document.querySelectorAll('.hint').forEach((b) => b.addEventListener('click', () => { $('chatInput').value = b.dataset.q; sendChat(); }));
+  $('chatSend').addEventListener('click', sendChat);
+  $('chatStop').addEventListener('click', () => { if (state.controller) state.controller.abort(); });
   $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
 }
 
-// ---------- 启动 ----------
 async function start() {
   bindEvents();
   const ok = await restoreSession();
-  if (ok) enterApp();
-  else {
-    $('loginView').classList.remove('hidden');
-  }
+  if (ok) enterApp(); else { $('authView').classList.remove('hidden'); setAuthMode('login'); }
 }
 start();
 
