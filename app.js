@@ -18,7 +18,7 @@ const VERIFY_WARN_DAYS = 60; // 校验预警：距离校验日期 2 个月内（
 const IMG_MAX_BYTES = 5 * 1024 * 1024; // 单张图片上限 5MB
 
 const state = {
-  session: null, user: null,
+  session: null, user: null, displayName: '',
   items: [], cats: [],
   view: 'inventory', activeCat: null,
   keyword: '', statusFilter: 'all', sortBy: 'updated',
@@ -124,11 +124,13 @@ async function sendSignupCode() {
 
 async function doSignup() {
   const email = ($('signupEmail').value || '').trim();
+  const displayName = ($('signupName').value || '').trim();
   const code = ($('signupCode').value || '').trim();
   const password = $('signupPassword').value || '';
   const password2 = $('signupPassword2').value || '';
   msg('authMsg', '');
   if (!EMAIL_RE.test(email)) { msg('authMsg', '请输入正确的邮箱'); return; }
+  if (!displayName) { msg('authMsg', '请填写用户名（用于变更记录署名）'); return; }
   if (!code) { msg('authMsg', '请输入邮箱验证码'); return; }
   if (password.length < 6) { msg('authMsg', '密码至少 6 位'); return; }
   if (password !== password2) { msg('authMsg', '两次密码不一致'); return; }
@@ -142,7 +144,9 @@ async function doSignup() {
       isExistingUser: pending.isExistingUser, token: code, password,
     });
     if (completed.error) { msg('authMsg', completed.error.message || '注册失败'); btn.disabled = false; btn.textContent = '注册'; return; }
-    state.pendingOtp = null; state.session = completed.data; enterApp();
+    state.pendingOtp = null; state.session = completed.data;
+    await upsertProfile(displayName);
+    enterApp();
   } catch (e) { msg('authMsg', '注册失败，请重试'); btn.disabled = false; btn.textContent = '注册'; }
 }
 
@@ -179,7 +183,7 @@ async function doReset() {
 
 async function logout() {
   try { await cloud.auth.signOut(); } catch (e) { /* ignore */ }
-  state.session = null; state.user = null; state.items = []; state.cats = [];
+  state.session = null; state.user = null; state.displayName = ''; state.items = []; state.cats = [];
   $('mainView').classList.add('hidden'); $('authView').classList.remove('hidden');
   setAuthMode('login');
 }
@@ -189,9 +193,24 @@ function enterApp() {
   const user = (s && (s.user || s)) || {};
   state.user = user;
   $('authView').classList.add('hidden'); $('mainView').classList.remove('hidden');
-  $('userName').textContent = user.name || user.email || '';
-  $('avatar').textContent = (user.name || user.email || 'U').charAt(0).toUpperCase();
+  refreshUserChip();
+  loadProfile().then(() => { refreshUserChip(); });
   loadCats(); loadItems(); loadModels();
+}
+function refreshUserChip() {
+  const name = state.displayName || (state.user && (state.user.email || state.user.name)) || '用户';
+  $('userName').textContent = name;
+  $('avatar').textContent = name.charAt(0).toUpperCase();
+}
+async function openNameEditor() {
+  const cur = state.displayName || '';
+  const name = window.prompt('设置用户名（用于变更记录署名，同事可见）', cur);
+  if (name === null) return;
+  const val = name.trim();
+  if (!val) { window.alert('用户名不能为空'); return; }
+  const ok = await upsertProfile(val);
+  if (ok) { refreshUserChip(); window.alert('用户名已更新'); }
+  else window.alert('保存失败，请重试');
 }
 
 // ========== 数据加载 ==========
@@ -483,7 +502,26 @@ const FIELD_LABELS = {
   name: '名称', category: '分区', spec: '规格', quantity: '数量', threshold: '阈值', unit: '单位',
   supplier: '供应商', location: '位置', verify_date: '校验日期', expiry_date: '有效期', note: '备注', image_path: '图片',
 };
-function actorName() { return state.user && (state.user.email || state.user.name) || '未知用户'; }
+function actorName() { return state.displayName || (state.user && (state.user.email || state.user.name)) || '未命名用户'; }
+async function upsertProfile(displayName) {
+  const uid = currentUid();
+  const email = (state.user && state.user.email) || '';
+  const row = { user_id: uid, display_name: displayName, email, updated_at: new Date().toISOString() };
+  try {
+    const r = await cloud.database.from('user_profiles').upsert(row, { onConflict: 'user_id' });
+    if (r.error) { console.warn('upsertProfile', r.error.message); return false; }
+    state.displayName = displayName;
+    return true;
+  } catch (e) { console.warn('upsertProfile', e && e.message); return false; }
+}
+async function loadProfile() {
+  const uid = currentUid();
+  try {
+    const { data, error } = await cloud.database.from('user_profiles').select('display_name').eq('user_id', uid).maybeSingle();
+    if (error) return;
+    state.displayName = (data && data.display_name) || '';
+  } catch (e) { /* ignore */ }
+}
 function diffSummary(oldRow, newRow) {
   const parts = [];
   const keys = Object.keys(FIELD_LABELS);
@@ -658,6 +696,7 @@ function bindEvents() {
   $('resetBtn').addEventListener('click', doReset);
   ['loginPassword', 'signupPassword2'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { id === 'loginPassword' ? doLogin() : doSignup(); } }));
   $('logoutBtn').addEventListener('click', logout);
+  const chip = $('userName'); if (chip) { chip.style.cursor = 'pointer'; chip.title = '点击修改用户名'; chip.addEventListener('click', openNameEditor); }
 
   document.querySelectorAll('.nav-item').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
   $('bellBtn').addEventListener('click', () => switchView('alerts'));
