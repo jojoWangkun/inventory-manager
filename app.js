@@ -24,7 +24,7 @@ const state = {
   keyword: '', statusFilter: 'all', sortBy: 'updated',
   editingId: null, editingCatId: null,
   pendingImagePath: '', pendingImageUrl: '', imageRemoved: false,
-  imageUrls: {},
+  imageUrls: {}, zoomUrl: '',
   pendingOtp: null, countdownTimer: null,
   models: [], modelId: '',
   controller: null,
@@ -77,7 +77,8 @@ function showReset() { state.authMode = 'reset'; $('loginForm').classList.add('h
 async function restoreSession() {
   try {
     const { data: session, error } = await cloud.auth.getSession();
-    if (error || !session || !session.session) return false;
+    // getSession 返回 CloudSession（含 accessToken/user），无 .session 包裹层
+    if (error || !session || !session.accessToken) return false;
     state.session = session;
     return true;
   } catch (e) { return false; }
@@ -324,7 +325,7 @@ function itemGrid(list) {
     if (i.supplier) meta.push(['供应商', i.supplier]);
     meta.push(['最近更新', fmtTime(i.updatedAt)]);
     const thumb = i.imagePath && state.imageUrls[i.imagePath]
-      ? `<div class="item-thumb"><img src="${esc(state.imageUrls[i.imagePath])}" alt="${esc(i.name)}"></div>` : '';
+      ? `<div class="item-thumb" data-zoom="${esc(state.imageUrls[i.imagePath])}" data-zoom-name="${esc(i.name)}" title="点击放大查看"><img src="${esc(state.imageUrls[i.imagePath])}" alt="${esc(i.name)}"><span class="zoom-hint">🔍</span></div>` : '';
     return `<div class="item ${border}" data-id="${i.id}">
       <div class="item-head">${thumb}<span class="item-name">${esc(i.name)}</span><span class="item-qty ${i.isLow ? 'low' : ''}">${i.quantity}<small style="font-size:12px;font-weight:400"> ${esc(i.unit)}</small></span></div>
       <div class="tags">${tags.join('')}</div>
@@ -590,22 +591,56 @@ async function uploadImageRaw(path, file) {
   }
 }
 function pickImage() { const el = $('fImageFile'); if (el) { el.value = ''; el.click(); } }
+// 前端压缩：最长边 1600px、JPEG 0.82，大幅缩小体积加快上传；预览够用即可
+async function compressImage(file) {
+  return new Promise((resolve) => {
+    try {
+      const img = new Image();
+      const objectUrl = URL.createObjectURL(file);
+      img.onload = () => {
+        try {
+          const MAX_EDGE = 1600;
+          let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          const scale = Math.min(1, MAX_EDGE / Math.max(w, h));
+          const nw = Math.max(1, Math.round(w * scale)), nh = Math.max(1, Math.round(h * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = nw; canvas.height = nh;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, nw, nh); // 白底，避免透明 PNG 转 JPEG 变黑
+          ctx.drawImage(img, 0, 0, nw, nh);
+          canvas.toBlob((blob) => {
+            URL.revokeObjectURL(objectUrl);
+            if (!blob) { resolve({ file, note: '' }); return; }
+            const out = new File([blob], 'image.jpg', { type: 'image/jpeg' });
+            if (out.size >= file.size) { resolve({ file, note: '' }); return; } // 压缩后反而更大就用原图
+            const saved = Math.round((1 - out.size / file.size) * 100);
+            resolve({ file: out, note: `已压缩 ${saved}%（${Math.round(file.size / 1024)}KB → ${Math.round(out.size / 1024)}KB）` });
+          }, 'image/jpeg', 0.82);
+        } catch (e) { URL.revokeObjectURL(objectUrl); resolve({ file, note: '' }); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(objectUrl); resolve({ file, note: '' }); };
+      img.src = objectUrl;
+    } catch (e) { resolve({ file, note: '' }); }
+  });
+}
 async function onImagePicked(e) {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
   if (!file.type || !file.type.startsWith('image/')) { msg('itemFormMsg', '请选择图片文件'); return; }
-  if (file.size > IMG_MAX_BYTES) { msg('itemFormMsg', '图片不能超过 5MB'); return; }
-  msg('itemFormMsg', '上传中...');
+  if (file.size > IMG_MAX_BYTES * 12) { msg('itemFormMsg', '原图过大，请选择 60MB 以内的图片'); return; }
+  msg('itemFormMsg', '正在压缩图片...');
+  const packed = await compressImage(file);
+  const uploadFile = packed.file;
+  msg('itemFormMsg', `上传中... ${packed.note}`);
   try {
-    const ext = (file.name.split('.').pop() || 'jpg').replace(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'jpg';
-    const path = cloud.storage.sharedPath(currentUid(), `inventory-images/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`);
-    const ok = await uploadImageRaw(path, file);
+    const path = cloud.storage.sharedPath(currentUid(), `inventory-images/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`);
+    const ok = await uploadImageRaw(path, uploadFile);
     if (!ok) { msg('itemFormMsg', '图片上传失败：' + (state.uploadError || '网络错误')); return; }
     state.pendingImagePath = path; state.imageRemoved = false;
-    const signed = await cloud.storage.createSignedUrl(path, 600);
-    state.pendingImageUrl = signed && signed.data && signed.data.signedUrl ? signed.data.signedUrl : URL.createObjectURL(file);
+    const signed = await cloud.storage.createSignedUrl(path, 3600);
+    state.pendingImageUrl = signed && signed.data && signed.data.signedUrl ? signed.data.signedUrl : URL.createObjectURL(uploadFile);
     renderImagePreview();
-    msg('itemFormMsg', '图片已上传，保存物料后生效', true);
+    msg('itemFormMsg', '图片已上传，保存物料后生效' + (packed.note ? ' · ' + packed.note : ''), true);
   } catch (err) { msg('itemFormMsg', '图片上传失败：' + (err && err.message || '未知错误')); }
 }
 function removePickedImage() { state.pendingImagePath = ''; state.pendingImageUrl = ''; state.imageRemoved = true; renderImagePreview(); }
@@ -613,20 +648,44 @@ function renderImagePreview() {
   const box = $('imagePreview'); if (!box) return;
   const url = state.pendingImageUrl;
   box.innerHTML = url
-    ? `<div class="img-preview"><img src="${esc(url)}" alt="预览"><button type="button" id="removeImageBtn" class="btn btn-ghost img-remove">移除</button></div>`
+    ? `<div class="img-preview"><img src="${esc(url)}" alt="预览" data-zoom-self="1"><button type="button" id="removeImageBtn" class="btn btn-ghost img-remove">移除</button></div>`
     : '<div class="img-empty">未上传图片</div>';
   const rm = $('removeImageBtn'); if (rm) rm.addEventListener('click', removePickedImage);
+  const pimg = box.querySelector('img[data-zoom-self]'); if (pimg) pimg.addEventListener('click', () => openZoom(url, '预览图'));
 }
+// ========== 大图预览 ==========
+function openZoom(url, name) {
+  if (!url) return;
+  state.zoomUrl = url;
+  $('zoomImg').src = url;
+  $('zoomName').textContent = name || '';
+  $('zoomBox').classList.remove('hidden');
+}
+function closeZoom() { $('zoomBox').classList.add('hidden'); $('zoomImg').src = ''; state.zoomUrl = ''; }
 async function loadImageUrls(items) {
   const paths = items.filter((i) => i.imagePath).map((i) => i.imagePath);
   if (!paths.length) { state.imageUrls = {}; return; }
   try {
     const r = await cloud.storage.createSignedUrls(paths, 600);
-    if (r.error || !Array.isArray(r.data)) return;
+    if (r.error || !Array.isArray(r.data)) {
+      // 批量失败时逐个回退，避免一张失败导致全部不显示
+      const map = {};
+      for (const p of paths) {
+        try { const s = await cloud.storage.createSignedUrl(p, 3600); if (s && s.data && s.data.signedUrl) map[p] = s.data.signedUrl; } catch (e) { /* ignore */ }
+      }
+      state.imageUrls = map;
+      return;
+    }
     const map = {};
-    r.data.forEach((x) => { if (x && x.path) map[x.path] = x.signedUrl; });
+    r.data.forEach((x, idx) => {
+      const url = x && (x.signedUrl || x.signedURL);
+      if (!url) return;
+      const key = paths[idx]; // 按入参顺序一一对应，最可靠
+      if (key) map[key] = url;
+      if (x && x.path) map[x.path] = url; // 兼容返回路径作为别名
+    });
     state.imageUrls = map;
-  } catch (e) { /* ignore */ }
+  } catch (e) { state.imageUrls = {}; }
 }
 
 // ========== 对话 ==========
@@ -736,10 +795,17 @@ function bindEvents() {
 
   $('addBtn').addEventListener('click', () => openItemModal(null));
   $('itemArea').addEventListener('click', (e) => {
+    const z = e.target.closest('.item-thumb[data-zoom]');
+    if (z) { e.stopPropagation(); openZoom(z.dataset.zoom, z.dataset.zoomName); return; }
     const card = e.target.closest('.item'); if (!card) return;
     const item = state.items.find((i) => String(i.id) === String(card.dataset.id));
     if (item) openItemModal(item);
   });
+  const zb = $('zoomBox');
+  if (zb) {
+    zb.addEventListener('click', (e) => { if (e.target === zb || e.target.closest('[data-close="zoom"]')) closeZoom(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('zoomBox').classList.contains('hidden')) closeZoom(); });
+  }
   $('saveItemBtn').addEventListener('click', saveItem);
   $('deleteItemBtn').addEventListener('click', deleteItem);
   const fImg = $('fImageFile'); if (fImg) fImg.addEventListener('change', onImagePicked);
