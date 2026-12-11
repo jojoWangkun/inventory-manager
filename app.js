@@ -13,13 +13,26 @@ const cloud = WorkBuddyCloud.createWorkBuddyCloud({
 const $ = (id) => document.getElementById(id);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_CONTEXT_ITEMS = 200;
+const MAX_CONTEXT_CHANGES = 200; // 问答最多带上的变更记录条数
 const WARN_DAYS = 30;        // 有效期预警：30 天内到期
-const VERIFY_WARN_DAYS = 60; // 校验预警：距离校验日期 2 个月内（设备每年校准一次）
+const VERIFY_WARN_DAYS = 60; // 校验预警：有效期前 2 个月提醒（设备每年校准一次，校验日期为上次校准日）
 const IMG_MAX_BYTES = 5 * 1024 * 1024; // 单张图片上限 5MB
+// 只有设备类分区参与校验/未校验判断；耗材、原料、工具等分区不产生校验提醒
+function isVerifyCategory(cat) { return /设备/.test(String(cat || '')); }
+// 电脑区（纯人工判定分区）：不填数量/单位/阈值/校验/有效期，异常完全靠人工状态判断
+function isManualOnlyCategory(cat) { return /电脑/.test(String(cat || '')); }
+const MANUAL_STATUS = {
+  '': { label: '自动判断', cls: '', key: '' },
+  normal: { label: '正常', cls: 'green', key: 'normal' },
+  abnormal: { label: '异常', cls: 'red', key: 'abnormal' },
+  repair: { label: '维修中', cls: 'amber', key: 'repair' },
+  disabled: { label: '停用', cls: 'gray', key: 'disabled' },
+};
+const MANUAL_ALERT_KEYS = ['abnormal', 'repair', 'disabled'];
 
 const state = {
-  session: null, user: null, displayName: '',
-  items: [], cats: [],
+  session: null, user: null, displayName: '', role: 'user', editPermission: false,
+  items: [], cats: [], requests: [], members: [], myRequest: null,
   view: 'inventory', activeCat: null,
   keyword: '', statusFilter: 'all', sortBy: 'updated',
   editingId: null, editingCatId: null,
@@ -27,6 +40,7 @@ const state = {
   imageUrls: {}, zoomUrl: '',
   pendingOtp: null, countdownTimer: null,
   models: [], modelId: '',
+  importPlan: null,
   controller: null,
   authMode: 'login',
 };
@@ -41,18 +55,25 @@ function fmtTime(v) { if (!v) return '-'; const d = new Date(v); if (isNaN(d.get
 function fromRow(row) {
   const expDays = daysUntil(row.expiry_date);
   const verDays = daysUntil(row.verify_date);
+  const verifyable = isVerifyCategory(row.category);
+  const manualOnly = isManualOnlyCategory(row.category); // 电脑区不参与任何自动异常判断
   return {
     id: row.id, name: row.name || '', category: row.category || '未分类',
     quantity: num(row.quantity), threshold: num(row.threshold), unit: row.unit || '',
     spec: row.spec || '', supplier: row.supplier || '', location: row.location || '', note: row.note || '',
+    custodian: row.custodian || '', assetTag: row.asset_tag || '',
     imagePath: row.image_path || '',
+    manualStatus: row.manual_status || '',
+    manualOnly,
     verifyDate: row.verify_date ? fmtDate(row.verify_date) : '',
     expiryDate: row.expiry_date ? fmtDate(row.expiry_date) : '',
     expDays, verDays,
-    isLow: num(row.quantity) <= num(row.threshold),
-    isExpiring: expDays !== null && expDays <= WARN_DAYS,
-    isExpired: expDays !== null && expDays < 0,
-    isVerifyDue: verDays !== null && verDays <= VERIFY_WARN_DAYS,
+    isLow: !manualOnly && num(row.quantity) <= num(row.threshold),
+    isExpiring: !manualOnly && expDays !== null && expDays >= 0 && expDays <= WARN_DAYS,
+    isExpired: !manualOnly && expDays !== null && expDays < 0,
+    // 待校验仅设备类分区生效，覆盖整个 60 天窗口含超期（超期后一直「未校验」直到重新校验）
+    isVerifyDue: !manualOnly && verifyable && expDays !== null && expDays <= VERIFY_WARN_DAYS,
+    isVerifyOverdue: !manualOnly && verifyable && expDays !== null && expDays < 0 && !!row.verify_date,
     updatedBy: row.updated_by || '', updatedAt: row.updated_at || '',
   };
 }
@@ -63,7 +84,16 @@ function catColor(name) {
 }
 
 // ========== 认证 ==========
+function resetAuthSubmitButtons() {
+  // 退出登录 / 切换 tab 时恢复提交按钮，避免停留在「登录中...」等禁用态
+  const resets = [['loginBtn', '登录'], ['signupBtn', '注册'], ['resetBtn', '重置密码']];
+  for (const [id, label] of resets) {
+    const b = $(id);
+    if (b) { b.disabled = false; b.textContent = label; }
+  }
+}
 function setAuthMode(mode) {
+  resetAuthSubmitButtons();
   state.authMode = mode;
   $('tabLogin').classList.toggle('active', mode === 'login');
   $('tabSignup').classList.toggle('active', mode === 'signup');
@@ -72,7 +102,7 @@ function setAuthMode(mode) {
   $('resetForm').classList.add('hidden');
   msg('authMsg', '');
 }
-function showReset() { state.authMode = 'reset'; $('loginForm').classList.add('hidden'); $('signupForm').classList.add('hidden'); $('resetForm').classList.remove('hidden'); msg('authMsg', ''); }
+function showReset() { resetAuthSubmitButtons(); state.authMode = 'reset'; $('loginForm').classList.add('hidden'); $('signupForm').classList.add('hidden'); $('resetForm').classList.remove('hidden'); msg('authMsg', ''); }
 
 async function restoreSession() {
   try {
@@ -184,7 +214,9 @@ async function doReset() {
 
 async function logout() {
   try { await cloud.auth.signOut(); } catch (e) { /* ignore */ }
-  state.session = null; state.user = null; state.displayName = ''; state.items = []; state.cats = [];
+  state.session = null; state.user = null; state.displayName = ''; state.role = 'user'; state.editPermission = false;
+  state.items = []; state.cats = []; state.requests = []; state.members = []; state.myRequest = null;
+  applyPermissionUI();
   $('mainView').classList.add('hidden'); $('authView').classList.remove('hidden');
   setAuthMode('login');
 }
@@ -194,24 +226,74 @@ function enterApp() {
   const user = (s && (s.user || s)) || {};
   state.user = user;
   $('authView').classList.add('hidden'); $('mainView').classList.remove('hidden');
-  refreshUserChip();
-  loadProfile().then(() => { refreshUserChip(); });
+  applyPermissionUI();
+  loadProfile();
   loadCats(); loadItems(); loadModels();
 }
 function refreshUserChip() {
   const name = state.displayName || (state.user && (state.user.email || state.user.name)) || '用户';
   $('userName').textContent = name;
   $('avatar').textContent = name.charAt(0).toUpperCase();
+  const badge = $('permBadge');
+  if (badge) {
+    badge.textContent = isAdmin() ? '管理员' : (state.editPermission ? '可编辑' : '只读');
+    badge.className = 'perm-badge ' + (isAdmin() ? 'admin' : state.editPermission ? 'editor' : 'viewer');
+  }
 }
-async function openNameEditor() {
-  const cur = state.displayName || '';
-  const name = window.prompt('设置用户名（用于变更记录署名，全员可见）', cur);
-  if (name === null) return;
-  const val = name.trim();
-  if (!val) { window.alert('用户名不能为空'); return; }
+function applyPermissionUI() {
+  document.body.classList.toggle('readonly', !canEdit());
+  document.body.classList.toggle('is-admin', isAdmin());
+  const a = $('addBtn'); if (a) a.classList.toggle('hidden', !canEdit());
+  const ac = $('addCatBtn'); if (ac) ac.classList.toggle('hidden', !canEdit());
+  const nav = $('navAdmin'); if (nav) nav.classList.toggle('hidden', !isAdmin());
+  refreshUserChip();
+}
+async function openUserModal() {
+  const input = $('uName'); if (input) input.value = state.displayName || '';
+  await loadMyRequest();
+  renderPermStatus();
+  msg('userFormMsg', '');
+  $('userModal').classList.remove('hidden');
+}
+function renderPermStatus() {
+  const el = $('permStatusText'); if (!el) return;
+  let t = isAdmin() ? '你是管理员，拥有全部编辑与权限管理权限。'
+    : (state.editPermission ? '你已获得编辑权限，可以新增和修改物料。' : '当前为只读账号：可浏览库存、查看告警和问答；需要编辑请先申请权限。');
+  const r = state.myRequest;
+  if (r && !isAdmin() && !state.editPermission) {
+    const label = r.status === 'pending' ? '审核中' : r.status === 'approved' ? '已批准' : '已驳回';
+    t += ` 最近申请：${label}${r.reason ? '（' + r.reason + '）' : ''}。`;
+  }
+  el.textContent = t;
+  const box = $('permApplyBox');
+  if (box) box.classList.toggle('hidden', canEdit() || (r && r.status === 'pending'));
+}
+async function saveUserName() {
+  const val = ($('uName').value || '').trim();
+  if (!val) { msg('userFormMsg', '用户名不能为空'); return; }
   const ok = await upsertProfile(val);
-  if (ok) { refreshUserChip(); window.alert('用户名已更新'); }
-  else window.alert('保存失败，请重试');
+  msg('userFormMsg', ok ? '用户名已更新' : '保存失败，请重试', ok);
+  if (ok) { refreshUserChip(); loadChanges(); }
+}
+async function applyPermission() {
+  const reason = ($('permReason').value || '').trim();
+  if (!reason) { msg('userFormMsg', '请填写申请理由'); return; }
+  const row = { user_id: currentUid(), display_name: state.displayName || actorName(), email: (state.user && state.user.email) || '', reason, status: 'pending' };
+  const btn = $('applyPermBtn'); btn.disabled = true; btn.textContent = '提交中...';
+  try {
+    const r = await cloud.database.from('permission_requests').insert(row).select();
+    if (r.error) { msg('userFormMsg', r.error.message || '申请失败'); btn.disabled = false; btn.textContent = '提交申请'; return; }
+    state.myRequest = Array.isArray(r.data) ? r.data[0] : row;
+    msg('userFormMsg', '申请已提交，请等待管理员审核', true);
+    renderPermStatus();
+  } catch (e) { msg('userFormMsg', '申请失败，请重试'); }
+  btn.disabled = false; btn.textContent = '提交申请';
+}
+async function loadMyRequest() {
+  try {
+    const r = await cloud.database.from('permission_requests').select('*').eq('user_id', currentUid()).order('created_at', { ascending: false }).limit(1);
+    state.myRequest = (r.data && r.data[0]) || null;
+  } catch (e) { state.myRequest = null; }
 }
 
 // ========== 数据加载 ==========
@@ -243,7 +325,13 @@ function renderCatNav() {
     </button>`).join('');
   $('catNav').querySelectorAll('.cat-item').forEach((el) => el.addEventListener('click', () => {
     state.activeCat = state.activeCat === el.dataset.cat ? null : el.dataset.cat;
-    renderCatNav(); renderItems(); updatePageHead();
+    // 切换分区时重置状态筛选和搜索，显示该分区的全部物料，避免残留条件
+    state.statusFilter = 'all';
+    state.keyword = '';
+    const sel = $('statusFilter'); if (sel) sel.value = 'all';
+    const si = $('searchInput'); if (si) si.value = '';
+    switchView('inventory'); // 从分区管理页点分区时，自动回到库存列表
+    renderCatNav(); renderStats(); renderItems(); updatePageHead();
   }));
 }
 function fillCatSelect() {
@@ -260,27 +348,57 @@ function updatePageHead() {
 
 // ========== 物料渲染 ==========
 function statusOf(item) {
+  const ms = item.manualStatus && MANUAL_STATUS[item.manualStatus];
+  if (ms && ms.key) return { key: ms.key, label: ms.label, cls: ms.cls };
+  // 电脑区没有人工标记时不做任何自动判定
+  if (item.manualOnly) return { key: 'normal', label: '待人工判定', cls: '' };
+  if (item.isVerifyOverdue) return { key: 'verify', label: '未校验', cls: 'red' };
   if (item.isExpired) return { key: 'exp', label: '已过期', cls: 'red' };
   if (item.isLow) return { key: 'low', label: '库存偏低', cls: 'red' };
   if (item.isExpiring) return { key: 'exp', label: '即将过期', cls: 'amber' };
   if (item.isVerifyDue) return { key: 'verify', label: '待校验', cls: 'purple' };
   return { key: 'normal', label: '正常', cls: 'green' };
 }
+function matchesStatus(i, key) {
+  if (key === 'all') return true;
+  if (key === 'low') return i.isLow && !i.manualStatus;
+  if (key === 'exp') return (i.isExpired || i.isExpiring) && !i.manualStatus;
+  if (key === 'verify') return i.isVerifyDue && !i.manualStatus;
+  if (key === 'manual') return MANUAL_ALERT_KEYS.includes(i.manualStatus);
+  if (i.manualStatus) return i.manualStatus === key;
+  return statusOf(i).key === key;
+}
 function renderAll() { renderStats(); renderItems(); renderAlerts(); updateBell(); }
 function renderStats() {
-  $('statTotal').textContent = state.items.length;
-  $('navAllCount').textContent = state.items.length;
-  $('statLow').textContent = state.items.filter((i) => i.isLow).length;
-  $('statExp').textContent = state.items.filter((i) => i.isExpiring).length;
-  $('statVerify').textContent = state.items.filter((i) => i.isVerifyDue).length;
+  // 统计卡片跟随当前分区：切到某个分区时只统计该分区的物料
+  const scoped = state.activeCat ? state.items.filter((i) => i.category === state.activeCat) : state.items;
+  const auto = scoped.filter((i) => !i.manualStatus);
+  // 物料总数按「数量」求和（如 2pcs + 1pcs + 1pcs = 4），条目数放在副标题里
+  const totalQty = scoped.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
+  $('statTotal').textContent = totalQty;
+  const totalHint = $('statTotalHint');
+  if (totalHint) totalHint.textContent = `共 ${scoped.length} 项 · 数量合计 · 点击查看`;
+  $('navAllCount').textContent = state.items.length; // 侧边栏「全部物料」始终是全局条目数
+  $('statLow').textContent = auto.filter((i) => i.isLow).length;
+  $('statExp').textContent = auto.filter((i) => i.isExpired || i.isExpiring).length;
+  $('statVerify').textContent = auto.filter((i) => i.isVerifyDue).length;
+  const sm = $('statManual'); if (sm) sm.textContent = scoped.filter((i) => MANUAL_ALERT_KEYS.includes(i.manualStatus)).length;
+  // 电脑区（纯人工判定）隐藏全部自动告警卡片：库存偏低 / 有效期预警 / 待校验
+  const manualCat = !!state.activeCat && isManualOnlyCategory(state.activeCat);
+  const verifyCard = document.querySelector('.stat[data-filter="verify"]');
+  if (verifyCard) verifyCard.classList.toggle('hidden', manualCat || (!!state.activeCat && !isVerifyCategory(state.activeCat)));
+  const lowCard = document.querySelector('.stat[data-filter="low"]');
+  if (lowCard) lowCard.classList.toggle('hidden', manualCat);
+  const expCard = document.querySelector('.stat[data-filter="exp"]');
+  if (expCard) expCard.classList.toggle('hidden', manualCat);
 }
 function filteredItems() {
   const kw = state.keyword.trim().toLowerCase();
   let list = state.items.filter((i) => {
     if (state.activeCat && i.category !== state.activeCat) return false;
-    if (state.statusFilter !== 'all' && statusOf(i).key !== state.statusFilter) return false;
+    if (!matchesStatus(i, state.statusFilter)) return false;
     if (!kw) return true;
-    return [i.name, i.spec, i.location, i.note, i.supplier, i.category].join(' ').toLowerCase().includes(kw);
+    return [i.name, i.spec, i.location, i.note, i.supplier, i.category, i.custodian, i.assetTag].join(' ').toLowerCase().includes(kw);
   });
   if (state.sortBy === 'name') list = list.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh'));
   else if (state.sortBy === 'qty') list = list.slice().sort((a, b) => a.quantity - b.quantity);
@@ -314,20 +432,28 @@ function renderItems() {
 function itemGrid(list) {
   return `<div class="grid">${list.map((i) => {
     const st = statusOf(i);
-    const border = i.isLow ? 'alert-low' : (i.isExpired || i.isExpiring) ? 'alert-exp' : i.isVerifyDue ? 'alert-verify' : '';
+    const border = st.cls === 'red' ? 'alert-low' : st.cls === 'amber' ? 'alert-exp' : st.cls === 'purple' ? 'alert-verify' : '';
     const tags = [`<span class="tag ${st.cls}">${st.label}</span>`, `<span class="tag blue">${esc(i.category)}</span>`];
+    if (i.isVerifyDue && st.key !== 'verify' && !i.manualStatus) tags.push(`<span class="tag purple">${i.isExpired ? '未校验' : '待校验'}</span>`);
+    if (i.manualOnly) tags.push('<span class="tag gray">人工判定</span>');
     if (i.spec) tags.push(`<span class="tag">${esc(i.spec)}</span>`);
     const meta = [];
-    if (i.threshold) meta.push(['告警阈值', `${i.threshold}${i.unit}`]);
+    if (i.assetTag) meta.push(['资产编号', i.assetTag]);
+    if (i.custodian) meta.push(['保管人', i.custodian]);
+    // 电脑区不展示数量/阈值/有效期/校验，异常只看人工状态
+    if (!i.manualOnly) {
+      if (i.threshold) meta.push(['告警阈值', `${i.threshold}${i.unit}`]);
+      if (isVerifyCategory(i.category)) meta.push(['上次校验', i.verifyDate || '未设置', '']);
+      meta.push(['有效期至', i.expiryDate || '未设置', i.isExpired ? 'danger' : (i.isExpiring || i.isVerifyDue) ? 'warn' : '']);
+    }
     if (i.location) meta.push(['存放位置', i.location]);
-    meta.push(['校验日期', i.verifyDate || '未设置', i.isVerifyDue ? 'warn' : '']);
-    meta.push(['有效期至', i.expiryDate || '未设置', i.isExpired ? 'danger' : i.isExpiring ? 'warn' : '']);
     if (i.supplier) meta.push(['供应商', i.supplier]);
+    if (i.manualStatus) meta.push(['人工状态', (MANUAL_STATUS[i.manualStatus] || {}).label || i.manualStatus]);
     meta.push(['最近更新', fmtTime(i.updatedAt)]);
     const thumb = i.imagePath && state.imageUrls[i.imagePath]
       ? `<div class="item-thumb" data-zoom="${esc(state.imageUrls[i.imagePath])}" data-zoom-name="${esc(i.name)}" title="点击放大查看"><img src="${esc(state.imageUrls[i.imagePath])}" alt="${esc(i.name)}"><span class="zoom-hint">🔍</span></div>` : '';
     return `<div class="item ${border}" data-id="${i.id}">
-      <div class="item-head">${thumb}<span class="item-name">${esc(i.name)}</span><span class="item-qty ${i.isLow ? 'low' : ''}">${i.quantity}<small style="font-size:12px;font-weight:400"> ${esc(i.unit)}</small></span></div>
+      <div class="item-head">${thumb}<span class="item-name">${esc(i.name)}</span>${i.manualOnly ? '' : `<span class="item-qty ${i.isLow ? 'low' : ''}">${i.quantity}<small style="font-size:12px;font-weight:400"> ${esc(i.unit)}</small></span>`}</div>
       <div class="tags">${tags.join('')}</div>
       <div class="item-meta">${meta.map(([k, v, c]) => `<span class="meta-k">${k}</span><span class="meta-v ${c || ''}">${esc(v)}</span>`).join('')}</div>
       ${i.note ? `<div class="item-note">${esc(i.note)}</div>` : ''}
@@ -339,10 +465,16 @@ function itemGrid(list) {
 function allAlerts() {
   const out = [];
   state.items.forEach((i) => {
+    if (i.manualStatus) {
+      if (MANUAL_ALERT_KEYS.includes(i.manualStatus)) out.push({ type: 'manual', item: i, text: `人工标记：${MANUAL_STATUS[i.manualStatus].label}`, order: 4 });
+      return; // 人工状态优先：标记后不再按日期/数量产生自动告警
+    }
     if (i.isLow) out.push({ type: 'low', item: i, text: `库存 ${i.quantity}${i.unit}，阈值 ${i.threshold}${i.unit}`, order: 0 });
-    if (i.isExpired) out.push({ type: 'exp', item: i, text: `已过期 ${Math.abs(i.expDays)} 天`, order: 1 });
-    else if (i.isExpiring) out.push({ type: 'exp', item: i, text: `${i.expDays === 0 ? '今天到期' : `${i.expDays} 天后到期`}（${i.expiryDate}）`, order: 2 });
-    if (i.isVerifyDue && !i.isExpired) out.push({ type: 'ver', item: i, text: `校验日期 ${i.verifyDate}${i.verDays < 0 ? '（已超期）' : `（${i.verDays === 0 ? '今天' : i.verDays + ' 天后'}）`}`, order: 3 });
+    if (i.isExpired) {
+      if (i.isVerifyOverdue) out.push({ type: 'ver', item: i, text: `有效期已过 ${Math.abs(i.expDays)} 天，仍未校验（${i.expiryDate}）`, order: 3 });
+      else out.push({ type: 'exp', item: i, text: `已过期 ${Math.abs(i.expDays)} 天`, order: 1 });
+    } else if (i.isExpiring) out.push({ type: 'exp', item: i, text: `${i.expDays === 0 ? '今天到期' : `${i.expDays} 天后到期`}（${i.expiryDate}）`, order: 2 });
+    if (i.isVerifyDue && i.expDays >= 0) out.push({ type: 'ver', item: i, text: `有效期至 ${i.expiryDate}（还有 ${i.expDays} 天，该安排校验了）`, order: 3 });
   });
   return out.sort((a, b) => a.order - b.order);
 }
@@ -351,9 +483,11 @@ function renderAlerts() {
   const low = alerts.filter((a) => a.type === 'low').length;
   const exp = alerts.filter((a) => a.type === 'exp').length;
   const ver = alerts.filter((a) => a.type === 'ver').length;
+  const manual = alerts.filter((a) => a.type === 'manual').length;
   $('alertLowN').textContent = low; $('alertExpN').textContent = exp; $('alertVerN').textContent = ver;
-  const iconMap = { low: '📉', exp: '⏳', ver: '🔍' };
-  const labelMap = { low: '库存偏低', exp: '有效期预警', ver: '校验提醒' };
+  const am = $('alertManualN'); if (am) am.textContent = manual;
+  const iconMap = { low: '📉', exp: '⏳', ver: '🔍', manual: '🚫' };
+  const labelMap = { low: '库存偏低', exp: '有效期预警', ver: '校验提醒', manual: '人工状态' };
   $('alertList').innerHTML = alerts.length ? alerts.map((a) => `
     <div class="alert-row">
       <div class="alert-icon ${a.type}">${iconMap[a.type]}</div>
@@ -364,8 +498,13 @@ function renderAlerts() {
 function updateBell() {
   const n = allAlerts().length;
   const dot = $('bellDot');
-  dot.textContent = n > 99 ? '99+' : n;
-  dot.classList.toggle('hidden', n === 0);
+  if (dot) {
+    dot.textContent = n > 99 ? '99+' : n;
+    dot.classList.toggle('hidden', n === 0);
+  }
+  // 侧边栏「告警中心」徽标：四类告警（库存偏低/即将过期/待校验/人工标记）全部汇总
+  const nav = $('navAlertCount');
+  if (nav) nav.textContent = n;
 }
 
 // ========== 分区管理 ==========
@@ -376,9 +515,10 @@ function renderCatTable() {
       <span class="cat-row-name">${esc(c.name)}</span>
       <span class="cat-row-note">${esc(c.note) || '—'}</span>
       <span class="cat-row-owner">${esc(c.owner) || '未指定'}</span>
-      <button class="btn btn-ghost edit-cat" type="button">编辑</button>
+      <button class="btn btn-ghost edit-cat editor-only" type="button">编辑</button>
     </div>`).join('') || '<div class="empty">暂无分区</div>';
   $('catTable').querySelectorAll('.edit-cat').forEach((btn) => btn.addEventListener('click', () => {
+    if (!requireEdit()) return;
     const id = btn.closest('.cat-row').dataset.id;
     const c = state.cats.find((x) => String(x.id) === String(id));
     if (!c) return;
@@ -390,6 +530,7 @@ function renderCatTable() {
   }));
 }
 async function saveCat() {
+  if (!requireEdit()) return;
   const name = ($('cName').value || '').trim();
   if (!name) { msg('catFormMsg', '请填写分区名称'); return; }
   const payload = { name, owner: ($('cOwner').value || '').trim(), note: ($('cNote').value || '').trim() };
@@ -407,6 +548,7 @@ async function saveCat() {
   btn.disabled = false;
 }
 async function deleteCat() {
+  if (!requireEdit()) return;
   if (!state.editingCatId) return;
   if (!window.confirm('删除分区后，该分区下的物料会归为「未分类」，确定删除吗？')) return;
   try {
@@ -420,9 +562,27 @@ async function deleteCat() {
 }
 
 // ========== 物料编辑 ==========
+// 电脑区：隐藏数量/单位/阈值/校验/有效期，只留保管人+资产编号+人工状态
+function applyCategoryFields() {
+  const cat = ($('fCategory') && $('fCategory').value) || '';
+  const manualOnly = isManualOnlyCategory(cat);
+  const autoFields = ['fQuantity', 'fThreshold', 'fUnit', 'fVerify', 'fExpiry'];
+  autoFields.forEach((id) => {
+    const el = $(id); if (!el) return;
+    const field = el.closest('.field') || el.parentElement;
+    if (field) field.classList.toggle('hidden', manualOnly);
+    el.disabled = manualOnly || !canEdit();
+  });
+  const hint = $('itemAutoHint');
+  if (hint) hint.classList.toggle('hidden', !manualOnly);
+  const mh = $('manualFieldHint');
+  if (mh) mh.textContent = manualOnly ? '电脑区异常完全由人工状态判定，请在此选择' : '手动优先，留空按日期/数量自动判断';
+}
 function openItemModal(item) {
+  if (!item && !requireEdit()) return;
   state.editingId = item ? item.id : null;
-  $('itemModalTitle').textContent = item ? '编辑物料' : '新增物料';
+  const ro = !canEdit();
+  $('itemModalTitle').textContent = ro ? '查看物料（只读）' : (item ? '编辑物料' : '新增物料');
   $('fName').value = item ? item.name : '';
   $('fCategory').value = item ? item.category : (state.activeCat || (state.cats[0] && state.cats[0].name) || '未分类');
   $('fSpec').value = item ? item.spec : '';
@@ -433,25 +593,43 @@ function openItemModal(item) {
   $('fLocation').value = item ? item.location : '';
   $('fVerify').value = item ? item.verifyDate : '';
   $('fExpiry').value = item ? item.expiryDate : '';
+  $('fCustodian').value = item ? (item.custodian || '') : '';
+  $('fAssetTag').value = item ? (item.assetTag || '') : '';
   $('fNote').value = item ? item.note : '';
+  const fm = $('fManual'); if (fm) fm.value = item ? (item.manualStatus || '') : '';
+  applyCategoryFields();
   state.pendingImagePath = item ? item.imagePath : '';
   state.pendingImageUrl = item && item.imagePath ? (state.imageUrls[item.imagePath] || '') : '';
   state.imageRemoved = false;
   renderImagePreview();
-  $('deleteItemBtn').classList.toggle('hidden', !item);
-  msg('itemFormMsg', '');
-  $('itemModal').classList.remove('hidden');
+  $('deleteItemBtn').classList.toggle('hidden', !item || ro);
+  $('saveItemBtn').classList.toggle('hidden', ro);
+  $('pickImageBtn').classList.toggle('hidden', ro);
+  const removeBtn = $('removeImageBtn'); if (removeBtn) removeBtn.classList.toggle('hidden', ro);
+  const modal = $('itemModal');
+  modal.querySelectorAll('input, select, textarea').forEach((el) => { el.disabled = ro; });
+  msg('itemFormMsg', ro ? '只读账号：需要编辑权限请联系管理员' : '');
+  modal.classList.remove('hidden');
 }
 async function saveItem() {
+  if (!requireEdit()) return;
   const name = ($('fName').value || '').trim();
   if (!name) { msg('itemFormMsg', '请填写物料名称'); return; }
+  const category = $('fCategory').value || '未分类';
+  const manualOnly = isManualOnlyCategory(category);
   const row = {
-    name, category: $('fCategory').value || '未分类', spec: ($('fSpec').value || '').trim(),
-    quantity: num($('fQuantity').value), threshold: num($('fThreshold').value), unit: ($('fUnit').value || '').trim(),
+    name, category, spec: ($('fSpec').value || '').trim(),
+    quantity: manualOnly ? 0 : num($('fQuantity').value),
+    threshold: manualOnly ? 0 : num($('fThreshold').value),
+    unit: manualOnly ? '' : ($('fUnit').value || '').trim(),
     supplier: ($('fSupplier').value || '').trim(), location: ($('fLocation').value || '').trim(),
-    verify_date: $('fVerify').value || null, expiry_date: $('fExpiry').value || null,
+    verify_date: manualOnly ? null : ($('fVerify').value || null),
+    expiry_date: manualOnly ? null : ($('fExpiry').value || null),
+    custodian: ($('fCustodian').value || '').trim(),
+    asset_tag: ($('fAssetTag').value || '').trim(),
     note: ($('fNote').value || '').trim(), updated_by: state.user.name || state.user.email || '',
     image_path: state.imageRemoved ? '' : state.pendingImagePath,
+    manual_status: ($('fManual').value || ''),
   };
   const btn = $('saveItemBtn'); btn.disabled = true; btn.textContent = '保存中...';
   try {
@@ -467,7 +645,10 @@ async function saveItem() {
     const saved = Array.isArray(result.data) ? result.data[0] : null;
     if (saved) {
       const action = state.editingId ? 'update' : 'create';
-      await logChange(saved.id, saved.name, action, state.editingId ? diffSummary(oldRow, saved) : `新增物料，初始数量 ${saved.quantity}${saved.unit || ''}`);
+      const createSummary = isManualOnlyCategory(saved.category)
+        ? `新增电脑区物料${saved.asset_tag ? '，资产编号 ' + saved.asset_tag : ''}`
+        : `新增物料，初始数量 ${saved.quantity}${saved.unit || ''}`;
+      await logChange(saved.id, saved.name, action, state.editingId ? diffSummary(oldRow, saved) : createSummary);
     }
     $('itemModal').classList.add('hidden'); state.editingId = null;
     await loadItems();
@@ -476,6 +657,7 @@ async function saveItem() {
   btn.disabled = false; btn.textContent = '保存';
 }
 async function deleteItem() {
+  if (!requireEdit()) return;
   if (!state.editingId) return;
   if (!window.confirm('删除后无法恢复，确定删除这条物料吗？')) return;
   try {
@@ -490,20 +672,197 @@ async function deleteItem() {
 async function logAlert(row) {
   const i = fromRow(row);
   const logs = [];
+  if (i.manualStatus) {
+    if (MANUAL_ALERT_KEYS.includes(i.manualStatus)) logs.push({ item_id: i.id, item_name: i.name, quantity: 0, threshold: 0, alert_type: 'manual_' + i.manualStatus, channel: 'manual' });
+    for (const log of logs) { try { await cloud.database.from('alert_logs').insert(log); } catch (e) { /* ignore */ } }
+    return;
+  }
   if (i.isLow) logs.push({ item_id: i.id, item_name: i.name, quantity: i.quantity, threshold: i.threshold, alert_type: 'low_stock', channel: 'system' });
-  if (i.isExpired || i.isExpiring) logs.push({ item_id: i.id, item_name: i.name, quantity: i.expDays, threshold: WARN_DAYS, alert_type: 'expiry', channel: 'system' });
-  if (i.isVerifyDue && !i.isExpired) logs.push({ item_id: i.id, item_name: i.name, quantity: i.verDays, threshold: VERIFY_WARN_DAYS, alert_type: 'verify', channel: 'system' });
+  if ((i.isExpired && !i.isVerifyOverdue) || i.isExpiring) logs.push({ item_id: i.id, item_name: i.name, quantity: i.expDays, threshold: WARN_DAYS, alert_type: 'expiry', channel: 'system' });
+  if (i.isVerifyDue) logs.push({ item_id: i.id, item_name: i.name, quantity: i.expDays, threshold: VERIFY_WARN_DAYS, alert_type: 'verify', channel: 'system' });
   for (const log of logs) {
     try { await cloud.database.from('alert_logs').insert(log); } catch (e) { /* ignore */ }
   }
 }
 
+// ========== Excel 导入导出 ==========
+const XLSX_HEADERS = ['物料名称*', '分区', '规格型号', '保管人', '设备资产编号', '数量', '告警阈值', '单位', '供应商', '存放位置', '上次校验日期', '有效期至', '人工状态', '备注'];
+const XLSX_KEY_MAP = {
+  '物料名称*': 'name', '物料名称': 'name', '名称': 'name',
+  '分区': 'category', '规格型号': 'spec', '规格': 'spec', '数量': 'quantity', '告警阈值': 'threshold', '阈值': 'threshold',
+  '单位': 'unit', '供应商': 'supplier', '供应商/品牌': 'supplier', '存放位置': 'location', '位置': 'location',
+  '上次校验日期': 'verify_date', '校验日期': 'verify_date', '有效期至': 'expiry_date', '有效期': 'expiry_date',
+  '保管人': 'custodian', '设备资产编号': 'asset_tag', '资产编号': 'asset_tag',
+  '人工状态': 'manual_status', '备注': 'note',
+};
+const MANUAL_LABEL_TO_VALUE = { '自动判断': '', '正常': 'normal', '异常': 'abnormal', '维修中': 'repair', '停用': 'disabled' };
+function cellDate(v) {
+  if (v == null || v === '') return null;
+  if (v instanceof Date && !isNaN(v.getTime())) return fmtDate(v);
+  if (typeof v === 'number') { // Excel 序列号
+    const d = XLSX.SSF.parse_date_code(v);
+    if (d) return `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
+  }
+  const s = String(v).trim();
+  if (!s) return null;
+  // 兼容 yyyy/mm/dd、yyyy年m月d日 等
+  const m = s.match(/^(\d{4})[\/\-年.](\d{1,2})[\/\-月.](\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  return s;
+}
+function exportExcel() {
+  try {
+    if (typeof XLSX === 'undefined') { window.alert('表格组件未加载，请刷新页面重试'); return; }
+    const rows = state.items.map((i) => ({
+      '物料名称*': i.name, '分区': i.category, '规格型号': i.spec,
+      '保管人': i.custodian || '', '设备资产编号': i.assetTag || '',
+      '数量': i.manualOnly ? '' : i.quantity, '告警阈值': i.manualOnly ? '' : i.threshold,
+      '单位': i.manualOnly ? '' : i.unit, '供应商': i.supplier, '存放位置': i.location,
+      '上次校验日期': i.manualOnly ? '' : (i.verifyDate || ''), '有效期至': i.manualOnly ? '' : (i.expiryDate || ''),
+      '人工状态': (MANUAL_STATUS[i.manualStatus] || {}).label || '自动判断', '备注': i.note,
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [Object.fromEntries(XLSX_HEADERS.map((h) => [h, '']))]);
+    ws['!cols'] = [{ wch: 26 }, { wch: 12 }, { wch: 16 }, { wch: 14 }, { wch: 18 }, { wch: 8 }, { wch: 10 }, { wch: 8 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 34 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '库存清单');
+    XLSX.writeFile(wb, '库存管理系统_' + fmtDate(new Date().toISOString()) + '.xlsx');
+  } catch (e) { window.alert('导出失败：' + (e && e.message)); }
+}
+function parseImportRows(rows) {
+  const out = [];
+  for (const r of rows) {
+    const row = {};
+    Object.keys(r).forEach((h) => {
+      const key = XLSX_KEY_MAP[String(h).trim()];
+      if (key) row[key] = r[h];
+    });
+    const name = row.name != null ? String(row.name).trim() : '';
+    if (!name) continue;
+    if (name.startsWith('#') || name.startsWith('例如')) continue; // 跳过示例行/说明行
+    const note = row.note != null ? String(row.note).trim() : '';
+    let manual = String(row.manual_status == null ? '' : row.manual_status).trim();
+    manual = MANUAL_LABEL_TO_VALUE[manual] != null ? MANUAL_LABEL_TO_VALUE[manual] : (MANUAL_STATUS[manual] ? manual : '');
+    const category = String(row.category == null ? '' : row.category).trim() || '未分类';
+    const manualOnly = isManualOnlyCategory(category);
+    out.push({
+      name, note, category,
+      spec: String(row.spec == null ? '' : row.spec).trim(),
+      custodian: String(row.custodian == null ? '' : row.custodian).trim(),
+      asset_tag: String(row.asset_tag == null ? '' : row.asset_tag).trim(),
+      quantity: manualOnly ? 0 : num(row.quantity), threshold: manualOnly ? 0 : num(row.threshold),
+      unit: manualOnly ? '' : (String(row.unit == null ? '' : row.unit).trim() || 'pcs'),
+      supplier: String(row.supplier == null ? '' : row.supplier).trim(),
+      location: String(row.location == null ? '' : row.location).trim(),
+      verify_date: manualOnly ? null : cellDate(row.verify_date),
+      expiry_date: manualOnly ? null : cellDate(row.expiry_date),
+      manual_status: manual,
+    });
+  }
+  return out;
+}
+function planImport(rows) {
+  // 匹配规则：名称 + 备注 都一样才算更新已有，否则新增
+  const existing = new Map();
+  state.items.forEach((i) => existing.set(i.name + '\u0000' + (i.note || ''), i));
+  const seen = new Set();
+  return rows.map((r) => {
+    const k = r.name + '\u0000' + r.note;
+    let action = 'new', targetId = null;
+    if (existing.has(k)) { action = 'update'; targetId = existing.get(k).id; }
+    else if (seen.has(k)) { action = 'skip'; }
+    seen.add(k);
+    return { row: r, action, targetId };
+  });
+}
+function renderImportPreview(plan) {
+  const summary = $('importSummary');
+  const u = plan.filter((p) => p.action === 'update').length;
+  const n = plan.filter((p) => p.action === 'new').length;
+  const s = plan.filter((p) => p.action === 'skip').length;
+  summary.className = 'msg';
+  summary.textContent = `共 ${plan.length} 行：更新 ${u} 条、新增 ${n} 条、重复跳过 ${s} 条。匹配规则：名称+备注完全相同才更新已有，否则新增。`;
+  const cols = ['物料名称', '分区', '保管人', '设备资产编号', '数量', '有效期至', '备注', '操作'];
+  $('importTable').innerHTML = '<thead><tr>' + cols.map((c) => `<th>${c}</th>`).join('') + '</tr></thead><tbody>' +
+    plan.map((p) => {
+      const r = p.row;
+      const cls = p.action === 'update' ? 'imp-update' : p.action === 'new' ? 'imp-new' : 'imp-skip';
+      const label = p.action === 'update' ? '更新已有' : p.action === 'new' ? '新增' : '重复跳过';
+      return `<tr><td>${esc(r.name)}</td><td>${esc(r.category)}</td><td>${esc(r.custodian || '')}</td><td>${esc(r.asset_tag || '')}</td><td>${isManualOnlyCategory(r.category) ? '—' : r.quantity + esc(r.unit)}</td><td>${esc(r.expiry_date || '')}</td><td>${esc(r.note)}</td><td class="${cls}">${label}</td></tr>`;
+    }).join('') + '</tbody>';
+}
+async function onImportPicked(e) {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  if (!requireEdit()) return;
+  if (typeof XLSX === 'undefined') { window.alert('表格组件未加载，请刷新页面重试'); return; }
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+    const parsed = parseImportRows(rows);
+    if (!parsed.length) { window.alert('没有读到有效数据。请确认第一行是表头，且「物料名称」列有内容。'); return; }
+    state.importPlan = planImport(parsed);
+    renderImportPreview(state.importPlan);
+    $('importModal').classList.remove('hidden');
+  } catch (err) { window.alert('解析 Excel 失败：' + (err && err.message)); }
+}
+async function confirmImport() {
+  if (!requireEdit()) return;
+  const plan = state.importPlan || [];
+  if (!plan.length) return;
+  const actionable = plan.filter((p) => p.action !== 'skip');
+  if (!actionable.length) { msg('importMsg', '没有可导入的数据'); return; }
+  const btn = $('confirmImportBtn');
+  btn.disabled = true; btn.textContent = '导入中...';
+  let ok = 0, fail = 0;
+  const actor = state.user.name || state.user.email || '';
+  for (const p of actionable) {
+    const r = p.row;
+    const row = {
+      name: r.name, category: r.category, spec: r.spec, quantity: r.quantity, threshold: r.threshold, unit: r.unit,
+      supplier: r.supplier, location: r.location,
+      custodian: r.custodian || '', asset_tag: r.asset_tag || '',
+      verify_date: r.verify_date || null, expiry_date: r.expiry_date || null,
+      note: r.note, manual_status: r.manual_status, updated_by: actor,
+    };
+    try {
+      const res = p.action === 'update'
+        ? await cloud.database.from('inventory_items').update(row).eq('id', p.targetId).select()
+        : await cloud.database.from('inventory_items').insert(row).select();
+      if (res.error) { fail++; console.warn('导入失败', r.name, res.error.message); continue; }
+      const saved = Array.isArray(res.data) ? res.data[0] : null;
+      const desc = isManualOnlyCategory(r.category)
+        ? (r.asset_tag ? `资产编号 ${r.asset_tag}` : '电脑区物料')
+        : `数量 ${r.quantity}${r.unit}`;
+      const summary = p.action === 'update' ? `Excel 导入更新：${desc}` : `Excel 导入新增：${desc}`;
+      await logChange(saved ? saved.id : p.targetId, r.name, p.action === 'update' ? 'update' : 'create', summary);
+      if (saved) { try { await logAlert(saved); } catch (e) { /* ignore */ } }
+      ok++;
+    } catch (e) { fail++; console.warn('导入异常', r.name, e && e.message); }
+  }
+  btn.disabled = false; btn.textContent = '确认导入';
+  state.importPlan = null;
+  $('importModal').classList.add('hidden');
+  await loadItems();
+  window.alert(`导入完成：成功 ${ok} 条，失败 ${fail} 条。`);
+}
+
 // ========== 变更记录 ==========
 const FIELD_LABELS = {
   name: '名称', category: '分区', spec: '规格', quantity: '数量', threshold: '阈值', unit: '单位',
-  supplier: '供应商', location: '位置', verify_date: '校验日期', expiry_date: '有效期', note: '备注', image_path: '图片',
+  supplier: '供应商', location: '位置', verify_date: '校验日期', expiry_date: '有效期', note: '备注', image_path: '图片', manual_status: '人工状态',
+  custodian: '保管人', asset_tag: '设备资产编号',
 };
 function actorName() { return state.displayName || (state.user && (state.user.email || state.user.name)) || '未命名用户'; }
+function isAdmin() { return state.role === 'admin'; }
+function canEdit() { return isAdmin() || state.editPermission === true; }
+function requireEdit() {
+  if (canEdit()) return true;
+  window.alert('当前是只读账号。请点击右上角用户名，申请编辑权限后再操作。');
+  return false;
+}
 async function upsertProfile(displayName) {
   const uid = currentUid();
   const email = (state.user && state.user.email) || '';
@@ -518,9 +877,12 @@ async function upsertProfile(displayName) {
 async function loadProfile() {
   const uid = currentUid();
   try {
-    const { data, error } = await cloud.database.from('user_profiles').select('display_name').eq('user_id', uid).maybeSingle();
+    const { data, error } = await cloud.database.from('user_profiles').select('display_name, role, edit_permission').eq('user_id', uid).maybeSingle();
     if (error) return;
     state.displayName = (data && data.display_name) || '';
+    state.role = (data && data.role) || 'user';
+    state.editPermission = !!(data && data.edit_permission);
+    applyPermissionUI();
   } catch (e) { /* ignore */ }
 }
 function diffSummary(oldRow, newRow) {
@@ -547,7 +909,7 @@ async function loadChanges() {
 }
 function renderChanges() {
   const box = $('changeList'); if (!box) return;
-  const actionMeta = { create: ['新增', 'create'], update: ['修改', 'update'], delete: ['删除', 'delete'], category: ['分区', 'category'] };
+  const actionMeta = { create: ['新增', 'create'], update: ['修改', 'update'], delete: ['删除', 'delete'], category: ['分区', 'category'], permission: ['权限', 'permission'] };
   box.innerHTML = (state.changes || []).length ? state.changes.map((c) => {
     const [label, kind] = actionMeta[c.action] || [c.action, 'update'];
     return `<div class="change-row">
@@ -556,6 +918,72 @@ function renderChanges() {
       <div class="change-meta"><div>${esc(c.actor)}</div><div class="change-time">${fmtTime(c.created_at)}</div></div>
     </div>`;
   }).join('') : '<div class="empty"><div class="empty-icon">📝</div><div>暂无变更记录</div></div>';
+}
+
+// ========== 权限管理 ==========
+async function loadAdmin() {
+  if (!isAdmin()) return;
+  try {
+    const [reqRes, memRes] = await Promise.all([
+      cloud.database.from('permission_requests').select('*').order('created_at', { ascending: false }).limit(200),
+      cloud.database.from('user_profiles').select('*').order('created_at', { ascending: true }),
+    ]);
+    state.requests = reqRes.data || [];
+    state.members = memRes.data || [];
+  } catch (e) { state.requests = []; state.members = []; }
+  renderRequests(); renderMembers();
+}
+function renderRequests() {
+  const box = $('requestList'); if (!box) return;
+  const meta = { pending: ['待审核', 'purple'], approved: ['已批准', 'green'], rejected: ['已驳回', 'red'] };
+  box.innerHTML = state.requests.length ? state.requests.map((r) => {
+    const [label, cls] = meta[r.status] || [r.status, ''];
+    return `<div class="req-row">
+      <div class="req-main"><div class="req-name">${esc(r.display_name || '未命名用户')} <span class="tag ${cls}">${esc(label)}</span></div>
+      <div class="req-reason">${esc(r.reason) || '（无理由）'}</div><div class="req-time">${esc(r.email || '')} · ${fmtTime(r.created_at)}</div></div>
+      ${r.status === 'pending' ? `<div class="req-actions"><button class="btn btn-primary approve-req" data-id="${r.id}" type="button">批准</button><button class="btn btn-ghost reject-req" data-id="${r.id}" type="button">驳回</button></div>` : ''}
+    </div>`;
+  }).join('') : '<div class="empty"><div class="empty-icon">✅</div><div>暂无权限申请</div></div>';
+  box.querySelectorAll('.approve-req').forEach((b) => b.addEventListener('click', () => reviewRequest(b.dataset.id, 'approved')));
+  box.querySelectorAll('.reject-req').forEach((b) => b.addEventListener('click', () => reviewRequest(b.dataset.id, 'rejected')));
+}
+async function reviewRequest(id, status) {
+  if (!isAdmin()) return;
+  const req = state.requests.find((r) => String(r.id) === String(id));
+  if (!req) return;
+  const r1 = await cloud.database.from('permission_requests').update({ status, reviewed_by: actorName(), reviewed_at: new Date().toISOString() }).eq('id', id).select();
+  if (r1.error) { window.alert('处理失败：' + r1.error.message); return; }
+  if (status === 'approved') {
+    await cloud.database.from('user_profiles').update({ edit_permission: true, role: req.role === 'admin' ? 'admin' : 'user', updated_at: new Date().toISOString() }).eq('user_id', req.user_id);
+  }
+  await logChange(null, req.display_name || '权限申请', 'permission', `${status === 'approved' ? '批准' : '驳回'}编辑权限申请：${req.reason || ''}`);
+  await loadAdmin();
+}
+function renderMembers() {
+  const box = $('memberList'); if (!box) return;
+  const uid = currentUid();
+  box.innerHTML = state.members.length ? state.members.map((m) => {
+    const role = m.role === 'admin' ? 'admin' : (m.edit_permission ? 'editor' : 'viewer');
+    const self = String(m.user_id) === String(uid);
+    return `<div class="member-row">
+      <div class="member-main"><div class="member-name">${esc(m.display_name || '未命名用户')}${self ? ' <span class="tag">我</span>' : ''}</div><div class="member-time">${esc(m.email || '')}</div></div>
+      <select class="select member-role" data-uid="${esc(m.user_id)}" ${self ? 'disabled' : ''}>
+        <option value="viewer" ${role === 'viewer' ? 'selected' : ''}>只读</option>
+        <option value="editor" ${role === 'editor' ? 'selected' : ''}>可编辑</option>
+        <option value="admin" ${role === 'admin' ? 'selected' : ''}>管理员</option>
+      </select>
+    </div>`;
+  }).join('') : '<div class="empty">暂无成员</div>';
+  box.querySelectorAll('.member-role').forEach((sel) => sel.addEventListener('change', () => setMemberRole(sel.dataset.uid, sel.value)));
+}
+async function setMemberRole(uid, role) {
+  if (!isAdmin()) return;
+  const payload = { role: role === 'admin' ? 'admin' : 'user', edit_permission: role !== 'viewer', updated_at: new Date().toISOString() };
+  const r = await cloud.database.from('user_profiles').update(payload).eq('user_id', uid).select();
+  if (r.error) { window.alert('调整失败：' + r.error.message); await loadAdmin(); return; }
+  const m = state.members.find((x) => String(x.user_id) === String(uid));
+  await logChange(null, m ? m.display_name : uid, 'permission', `权限调整为${role === 'admin' ? '管理员' : role === 'editor' ? '可编辑' : '只读'}`);
+  await loadAdmin();
 }
 
 // ========== 图片 ==========
@@ -590,7 +1018,30 @@ async function uploadImageRaw(path, file) {
     return false;
   }
 }
-function pickImage() { const el = $('fImageFile'); if (el) { el.value = ''; el.click(); } }
+// 用原生 fetch 签名：SDK 的 createSignedUrl 会带 x-client-info 头，平台 CORS 未放行，导致签名失败
+async function signImageUrlRaw(path, ttl) {
+  try {
+    const token = await cloud.auth.getAccessToken();
+    if (!token || !path) return '';
+    const url = PUBLIC_CONFIG.endpoint + '/.cloud/storage/object/sign/runtime/' + String(path).replace(/^\/+/, '');
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + token,
+        'x-wb-webapp-access-key': PUBLIC_CONFIG.publishableKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ expiresIn: ttl || 3600 }),
+    });
+    if (!res.ok) { console.warn('图片签名 HTTP', res.status); return ''; }
+    const j = await res.json();
+    const tail = j && (j.signedURL || j.signedUrl);
+    if (!tail) return '';
+    const full = /^https?:\/\//i.test(tail) ? tail : (PUBLIC_CONFIG.endpoint + '/.cloud/storage' + tail);
+    return encodeURI(full);
+  } catch (e) { console.warn('图片签名失败', e && e.message); return ''; }
+}
+function pickImage() { if (!canEdit()) return; const el = $('fImageFile'); if (el) { el.value = ''; el.click(); } }
 // 前端压缩：最长边 1600px、JPEG 0.82，大幅缩小体积加快上传；预览够用即可
 async function compressImage(file) {
   return new Promise((resolve) => {
@@ -624,6 +1075,7 @@ async function compressImage(file) {
   });
 }
 async function onImagePicked(e) {
+  if (!canEdit()) return;
   const file = e.target.files && e.target.files[0];
   if (!file) return;
   if (!file.type || !file.type.startsWith('image/')) { msg('itemFormMsg', '请选择图片文件'); return; }
@@ -637,8 +1089,7 @@ async function onImagePicked(e) {
     const ok = await uploadImageRaw(path, uploadFile);
     if (!ok) { msg('itemFormMsg', '图片上传失败：' + (state.uploadError || '网络错误')); return; }
     state.pendingImagePath = path; state.imageRemoved = false;
-    const signed = await cloud.storage.createSignedUrl(path, 3600);
-    state.pendingImageUrl = signed && signed.data && signed.data.signedUrl ? signed.data.signedUrl : URL.createObjectURL(uploadFile);
+    state.pendingImageUrl = await signImageUrlRaw(path, 3600) || URL.createObjectURL(uploadFile);
     renderImagePreview();
     msg('itemFormMsg', '图片已上传，保存物料后生效' + (packed.note ? ' · ' + packed.note : ''), true);
   } catch (err) { msg('itemFormMsg', '图片上传失败：' + (err && err.message || '未知错误')); }
@@ -663,19 +1114,15 @@ function openZoom(url, name) {
 }
 function closeZoom() { $('zoomBox').classList.add('hidden'); $('zoomImg').src = ''; state.zoomUrl = ''; }
 async function loadImageUrls(items) {
-  // 逐个用单个签名接口：它会给 path 自动加 runtime/ 前缀（与上传路径一致）。
-  // 批量 createSignedUrls 不加该前缀，会生成指向错误位置的 URL → 图片静默加载失败。
+  // 原生 fetch 逐个签名：路径需带 runtime/ 前缀（与上传一致），且不能带 x-client-info 头。
   const paths = items.filter((i) => i.imagePath).map((i) => i.imagePath);
   const map = {};
   state.imageUrls = map;
   if (!paths.length) return;
   for (const p of paths) {
-    try {
-      const r = await cloud.storage.createSignedUrl(p, 3600);
-      const url = r && r.data && (r.data.signedUrl || r.data.signedURL);
-      if (url) map[p] = url;
-      else console.warn('图片签名返回空 URL', p, r && r.error);
-    } catch (e) { console.warn('图片签名失败', p, e && e.message); }
+    const url = await signImageUrlRaw(p, 3600);
+    if (url) map[p] = url;
+    else console.warn('图片签名返回空 URL', p);
   }
 }
 
@@ -693,13 +1140,21 @@ async function loadModels() {
 function inventoryContext(items) {
   if (!items.length) return '当前库存系统里没有任何物料记录。';
   const lines = items.slice(0, MAX_CONTEXT_ITEMS).map((i, n) => {
-    const p = [`${n + 1}. ${i.name}`, `分区=${i.category}`, `数量=${i.quantity}${i.unit}`, `阈值=${i.threshold}${i.unit}`];
+    const p = [`${n + 1}. ${i.name}`, `分区=${i.category}`];
+    if (i.manualOnly) {
+      p.push('判定方式=纯人工（无数量/效期/校验自动告警）');
+    } else {
+      p.push(`数量=${i.quantity}${i.unit}`, `阈值=${i.threshold}${i.unit}`);
+    }
+    if (i.assetTag) p.push(`资产编号=${i.assetTag}`);
+    if (i.custodian) p.push(`保管人=${i.custodian}`);
     if (i.spec) p.push(`规格=${i.spec}`);
     if (i.location) p.push(`位置=${i.location}`);
     if (i.supplier) p.push(`供应商=${i.supplier}`);
-    if (i.verifyDate) p.push(`校验日期=${i.verifyDate}${i.isVerifyDue ? '(需关注)' : ''}`);
-    if (i.expiryDate) p.push(`有效期=${i.expiryDate}${i.isExpired ? '(已过期)' : i.isExpiring ? '(即将过期)' : ''}`);
+    if (i.verifyDate && isVerifyCategory(i.category)) p.push(`上次校验=${i.verifyDate}`);
+    if (i.expiryDate && !i.manualOnly) p.push(`有效期=${i.expiryDate}${i.isVerifyOverdue ? '(已过期未校验)' : i.isExpired ? '(已过期)' : i.isExpiring ? '(即将过期)' : i.isVerifyDue ? '(需安排校验)' : ''}`);
     if (i.note) p.push(`备注=${i.note}`);
+    if (i.manualStatus) p.push(`人工状态=${(MANUAL_STATUS[i.manualStatus] || {}).label || i.manualStatus}`);
     p.push(`状态=${statusOf(i).label}`);
     return p.join('，');
   });
@@ -707,7 +1162,25 @@ function inventoryContext(items) {
   if (items.length > MAX_CONTEXT_ITEMS) t += `\n（仅显示前 ${MAX_CONTEXT_ITEMS} 条）`;
   return t;
 }
-const SYSTEM_PROMPT = '你是库存管理助手，只根据提供的库存数据回答，不要编造。规则：1) 问某物料时回答数量、阈值、分区、位置、校验日期、有效期并判断状态；2) 问偏低/临期/待校验时列出对应物料；3) 问汇总时给出总数、各分区数量、偏低和临期数量；4) 回答简洁，用中文，不整表重复输出；5) 数据里没有的物料明确说"库存记录中没有这个物料"。';
+function changeLogContext(logs) {
+  if (!logs.length) return '变更记录：暂无变更记录。';
+  const actionLabel = { create: '新增', update: '修改', delete: '删除', category: '分区调整', permission: '权限调整' };
+  const statusLabel = { normal: '正常', abnormal: '异常', repair: '维修中', disabled: '停用' };
+  const lines = logs.slice(0, MAX_CONTEXT_CHANGES).map((c, n) => {
+    const act = actionLabel[c.action] || c.action || '变更';
+    // 把人工状态的内部值翻译成中文，便于 AI 汇总「不良/异常」类改动
+    const summary = String(c.summary || '').replace(/人工状态：([^；]*)/g, (m, v) => {
+      let out = v;
+      Object.keys(statusLabel).forEach((k) => { out = out.split(k).join(statusLabel[k]); });
+      return `人工状态：${out}`;
+    });
+    return `${n + 1}. ${fmtTime(c.created_at)} ${c.actor || '未知用户'} ${act} ${c.item_name || ''}：${summary.slice(0, 200)}`;
+  });
+  let t = `变更记录共 ${logs.length} 条（时间 操作人 动作 物料：改动内容，按时间从新到旧）：\n${lines.join('\n')}`;
+  if (logs.length > MAX_CONTEXT_CHANGES) t += `\n（仅显示最近 ${MAX_CONTEXT_CHANGES} 条）`;
+  return t;
+}
+const SYSTEM_PROMPT = '你是库存管理助手，只根据提供的库存数据和变更记录回答，不要编造。规则：1) 问某物料时回答数量、阈值、分区、位置、校验日期、有效期并判断状态；2) 问偏低/临期/待校验时列出对应物料；3) 问汇总时给出总数、各分区数量、偏低和临期数量；4) 回答简洁，用中文，不整表重复输出；5) 数据里没有的物料明确说"库存记录中没有这个物料"；6) 有人工状态时以人工状态为准，不再按日期/数量推算告警；7) 问变更记录/谁改了什么/历史改动/人工状态修改时，依据提供的变更记录回答，可按时段、操作人或物料汇总（例如不良/异常相关的改动，重点列出人工状态改为异常、维修中、停用的记录），并注明时间、操作人和改动内容；8) 变更记录里没有相关内容时明确说"变更记录中没有相关记录"，不要说"没有变更记录数据"，因为系统已提供变更记录。';
 function appendMsg(role, content) {
   const box = $('chatBox');
   const hint = box.querySelector('.chat-hint'); if (hint) hint.remove();
@@ -740,11 +1213,15 @@ async function sendChat() {
     const { data, error } = await cloud.database.from('inventory_items').select('*').order('updated_at', { ascending: false });
     ctx = error ? '（库存数据读取失败）' : inventoryContext((data || []).map(fromRow));
   } catch (e) { ctx = '（库存数据读取失败）'; }
+  try {
+    const { data, error } = await cloud.database.from('change_logs').select('*').order('created_at', { ascending: false }).limit(200);
+    ctx += '\n\n' + (error ? '（变更记录读取失败）' : changeLogContext(data || []));
+  } catch (e) { ctx += '\n\n（变更记录读取失败）'; }
   let answer = '';
   try {
     for await (const chunk of cloud.llm.chat.completions.create({
       model: state.modelId,
-      messages: [{ role: 'system', content: SYSTEM_PROMPT + '\n\n以下是当前库存数据：\n' + ctx }, { role: 'user', content: q }],
+      messages: [{ role: 'system', content: SYSTEM_PROMPT + '\n\n以下是当前系统数据（库存 + 变更记录）：\n' + ctx }, { role: 'user', content: q }],
       stream: true, signal: state.controller.signal,
     })) {
       const d = chunk.choices && chunk.choices[0] && chunk.choices[0].delta;
@@ -758,9 +1235,10 @@ async function sendChat() {
 function switchView(view) {
   state.view = view;
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-  ['inventory', 'alerts', 'chat', 'categories', 'changes'].forEach((v) => { const el = $('view' + v.charAt(0).toUpperCase() + v.slice(1)); if (el) el.classList.toggle('hidden', v !== view); });
+  ['inventory', 'alerts', 'chat', 'categories', 'changes', 'admin'].forEach((v) => { const el = $('view' + v.charAt(0).toUpperCase() + v.slice(1)); if (el) el.classList.toggle('hidden', v !== view); });
   if (view === 'alerts') renderAlerts();
   if (view === 'changes') loadChanges();
+  if (view === 'admin' && isAdmin()) loadAdmin();
 }
 
 // ========== 事件 ==========
@@ -776,10 +1254,39 @@ function bindEvents() {
   $('resetBtn').addEventListener('click', doReset);
   ['loginPassword', 'signupPassword2'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { id === 'loginPassword' ? doLogin() : doSignup(); } }));
   $('logoutBtn').addEventListener('click', logout);
-  const chip = $('userName'); if (chip) { chip.style.cursor = 'pointer'; chip.title = '点击修改用户名'; chip.addEventListener('click', openNameEditor); }
+  const chip = $('userChip'); if (chip) { chip.style.cursor = 'pointer'; chip.title = '修改用户名 / 申请编辑权限'; chip.addEventListener('click', openUserModal); }
 
-  document.querySelectorAll('.nav-item').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+  document.querySelectorAll('.nav-item').forEach((b) => b.addEventListener('click', () => {
+    const v = b.dataset.view;
+    if (v === 'admin' && !isAdmin()) return;
+    if (v === 'inventory') {
+      // 点「全部物料」= 清除分区、状态筛选和搜索，恢复完整列表
+      state.activeCat = null;
+      state.statusFilter = 'all';
+      state.keyword = '';
+      const sel = $('statusFilter'); if (sel) sel.value = 'all';
+      const si = $('searchInput'); if (si) si.value = '';
+      renderCatNav(); updatePageHead(); renderStats();
+    }
+    switchView(v);
+    if (v === 'inventory') renderItems();
+  }));
   $('bellBtn').addEventListener('click', () => switchView('alerts'));
+  document.querySelectorAll('.stat[data-filter]').forEach((card) => {
+    card.style.cursor = 'pointer';
+    card.title = '点击查看对应物料';
+    card.addEventListener('click', () => {
+      const f = card.dataset.filter;
+      state.statusFilter = f;
+      // 保留当前分区：在设备区点卡片就只看设备区里符合该状态的物料
+      state.keyword = '';
+      const sel = $('statusFilter');
+      if (sel && [...sel.options].some((o) => o.value === f)) sel.value = f;
+      const si = $('searchInput'); if (si) si.value = '';
+      switchView('inventory');
+      renderCatNav(); updatePageHead(); renderStats(); renderItems();
+    });
+  });
   $('searchInput').addEventListener('input', (e) => { state.keyword = e.target.value; renderItems(); });
   $('statusFilter').addEventListener('change', (e) => { state.statusFilter = e.target.value; renderItems(); });
   $('sortBy').addEventListener('change', (e) => { state.sortBy = e.target.value; renderItems(); });
@@ -799,11 +1306,13 @@ function bindEvents() {
   }
   $('saveItemBtn').addEventListener('click', saveItem);
   $('deleteItemBtn').addEventListener('click', deleteItem);
+  const fc = $('fCategory'); if (fc) fc.addEventListener('change', applyCategoryFields);
   const fImg = $('fImageFile'); if (fImg) fImg.addEventListener('change', onImagePicked);
   const pickBtn = $('pickImageBtn'); if (pickBtn) pickBtn.addEventListener('click', pickImage);
   document.querySelectorAll('[data-close="item"]').forEach((el) => el.addEventListener('click', () => { $('itemModal').classList.add('hidden'); state.editingId = null; }));
 
   $('addCatBtn').addEventListener('click', () => {
+    if (!requireEdit()) return;
     state.editingCatId = null; $('catModalTitle').textContent = '新增分区';
     $('cName').value = ''; $('cOwner').value = ''; $('cNote').value = '';
     $('deleteCatBtn').classList.add('hidden'); msg('catFormMsg', '');
@@ -811,7 +1320,16 @@ function bindEvents() {
   });
   $('saveCatBtn').addEventListener('click', saveCat);
   $('deleteCatBtn').addEventListener('click', deleteCat);
+  document.querySelectorAll('[data-close="import"]').forEach((el) => el.addEventListener('click', () => { $('importModal').classList.add('hidden'); state.importPlan = null; }));
+  $('exportBtn').addEventListener('click', exportExcel);
+  $('importBtn').addEventListener('click', () => { if (requireEdit()) $('importFile').click(); });
+  $('importFile').addEventListener('change', onImportPicked);
+  $('confirmImportBtn').addEventListener('click', confirmImport);
   document.querySelectorAll('[data-close="cat"]').forEach((el) => el.addEventListener('click', () => { $('catModal').classList.add('hidden'); state.editingCatId = null; }));
+
+  const saveNameBtn = $('saveNameBtn'); if (saveNameBtn) saveNameBtn.addEventListener('click', saveUserName);
+  const applyBtn = $('applyPermBtn'); if (applyBtn) applyBtn.addEventListener('click', applyPermission);
+  document.querySelectorAll('[data-close="user"]').forEach((el) => el.addEventListener('click', () => $('userModal').classList.add('hidden')));
 
   $('modelSel').addEventListener('change', (e) => { state.modelId = e.target.value; });
   document.querySelectorAll('.hint').forEach((b) => b.addEventListener('click', () => { $('chatInput').value = b.dataset.q; sendChat(); }));
